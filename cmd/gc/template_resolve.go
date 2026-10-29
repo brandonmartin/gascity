@@ -957,6 +957,36 @@ func suppressStartupPromptForAgent(cfgAgent *config.Agent) bool {
 	return config.IsDeterministicControlDispatcher(cfgAgent)
 }
 
+// sessionScopeEnv projects the city or rig storage scope into a session.
+// Explicit empty rig values clear stale scope inherited from the runtime.
+func sessionScopeEnv(cityPath, rigName, rigRoot string, rigs []config.Rig) (map[string]string, error) {
+	env := map[string]string{
+		"GC_BEADS_SCOPE_ROOT": cityPath,
+		"GC_RIG":              "",
+		"GC_RIG_ROOT":         "",
+		"BEADS_DIR":           "",
+		"GT_ROOT":             cityPath,
+		"GC_BEADS":            rawBeadsProviderForScope(rigRoot, cityPath),
+	}
+	if exe, err := os.Executable(); err == nil && exe != "" {
+		env["GC_BIN"] = exe
+	}
+	backend, err := sessionBackendEnvWithError(cityPath, rigRoot, rigs)
+	if err != nil {
+		return nil, err
+	}
+	for key, value := range backend {
+		env[key] = value
+	}
+	if rigName != "" {
+		env["GC_RIG"] = rigName
+		env["GC_RIG_ROOT"] = rigRoot
+		env["BEADS_DIR"] = filepath.Join(rigRoot, ".beads")
+		env["GC_BEADS_SCOPE_ROOT"] = rigRoot
+	}
+	return env, nil
+}
+
 func sessionBackendEnvWithError(cityPath, rigRoot string, rigs []config.Rig) (map[string]string, error) {
 	env := map[string]string{
 		// Suppress bd's built-in Dolt auto-start. The gc controller manages

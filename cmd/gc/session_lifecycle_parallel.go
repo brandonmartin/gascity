@@ -42,7 +42,8 @@ const (
 
 	// defaultStartPrepareBudget bounds the time one planner call spends in
 	// prepareStartCandidateForCity, summed over its candidates. The controller
-	// reconcile sites opt in with withPrepareBudget.
+	// reconcile sites opt in with withPrepareBudget, at the configured
+	// [session] start_prepare_budget (this default when unset).
 	defaultStartPrepareBudget = 60 * time.Second
 
 	// Stops and interrupts are teardown paths, so their parallelism is not

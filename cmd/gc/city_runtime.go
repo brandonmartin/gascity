@@ -3642,7 +3642,7 @@ func (cr *CityRuntime) beadReconcileTick(ctx context.Context, sw *SeatWork, resu
 		withEndpointCapacityGuard(cr.ensureEndpointCapacityGuard()),
 		withStartDeferralMemo(cr.ensureStartDeferralMemo()),
 		withOnDeathGate(cr.onDeathGate()),
-		withPrepareBudget(defaultStartPrepareBudget),
+		withPrepareBudget(cr.cfg.Session.StartPrepareBudgetDuration()),
 		withReadyAssignedFlags(readyAssignedFlagsForBeads(result.ReadyAssigned, awakeAssignedWorkBeads, awakeAssignedStoreRefs)),
 		// The park verdicts over the build's whole assigned-work read (not the
 		// wake-filtered view), as the pool counts above decide them.
@@ -4538,7 +4538,7 @@ func (cr *CityRuntime) controlDispatcherTick(ctx context.Context) {
 		// control-dispatcher create waiting on a start gate is not kept past
 		// its lease; it rolls back as it did before the memo.
 		withOnDeathGate(cr.onDeathGate()),
-		withPrepareBudget(defaultStartPrepareBudget),
+		withPrepareBudget(cr.cfg.Session.StartPrepareBudgetDuration()),
 		withParkedSeats(parked),
 	)
 	cr.requestDeferredDrainFollowUpTick()

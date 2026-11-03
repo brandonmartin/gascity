@@ -12,3 +12,7 @@ Tracking beads without a deadline retain the legacy age/orphan recovery policy.
 
 Keep the existing `no_work_gate` and idempotent gate-timeout overlap policies.
 Ordinary orders use their open tracking bead to suppress overlapping dispatches.
+
+Order dispatch must progress independently of tracking and retention sweeps.
+Each maintenance lane owns its cadence, suspension gate, pressure episode, and
+shutdown cancellation; stop and join the lanes when the runtime exits.

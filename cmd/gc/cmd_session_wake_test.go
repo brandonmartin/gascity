@@ -173,7 +173,7 @@ func TestDoSessionWake_PokesManagedControllerAfterStateChange(t *testing.T) {
 	var calls []string
 	deps := sessionWakeDeps{
 		willNotStart: func(session.Info, wakeVerdictDeps, time.Time) (string, bool) { return "", true },
-		resolveSessionID: func(_ string, _ *config.City, _ beads.Store, target string, _ func(string) error) (string, error) {
+		resolveSessionID: func(target string, _ func(string) error) (string, error) {
 			return target, nil
 		},
 		store:        store,
@@ -263,11 +263,10 @@ func TestDoSessionWake_DoesNotPokeWithoutManagedController(t *testing.T) {
 
 	poked := false
 	deps := sessionWakeDeps{
-		willNotStart:     wakeWillNotStart,
-		resolveSessionID: resolveSessionIDMaterializingNamedBeforeReopen,
-		store:            store,
-		cityPath:         "/city",
-		cityResolved:     true,
+		willNotStart: wakeWillNotStart,
+		store:        store,
+		cityPath:     "/city",
+		cityResolved: true,
 		now: func() time.Time {
 			return time.Date(2026, 7, 16, 0, 0, 0, 0, time.UTC)
 		},
@@ -306,11 +305,10 @@ func TestDoSessionWake_PokeFailureWarnsWithoutFailingWake(t *testing.T) {
 	}
 
 	deps := sessionWakeDeps{
-		willNotStart:     wakeWillNotStart,
-		resolveSessionID: resolveSessionIDMaterializingNamedBeforeReopen,
-		store:            store,
-		cityPath:         "/city",
-		cityResolved:     true,
+		willNotStart: wakeWillNotStart,
+		store:        store,
+		cityPath:     "/city",
+		cityResolved: true,
 		now: func() time.Time {
 			return time.Date(2026, 7, 16, 0, 0, 0, 0, time.UTC)
 		},
@@ -400,12 +398,11 @@ func TestDoSessionWake_StuckInFlightAgeGate(t *testing.T) {
 
 			withdrawCalled := false
 			deps := sessionWakeDeps{
-				willNotStart:     wakeWillNotStart,
-				resolveSessionID: resolveSessionIDMaterializingNamedBeforeReopen,
-				store:            store,
-				cityPath:         "/city",
-				cityResolved:     true,
-				now:              time.Now,
+				willNotStart: wakeWillNotStart,
+				store:        store,
+				cityPath:     "/city",
+				cityResolved: true,
+				now:          time.Now,
 				withdrawQueuedWaitNudges: func(string, []string) error {
 					withdrawCalled = true
 					return nil
@@ -500,7 +497,7 @@ func TestDoSessionWake_NoRunnableTemplateAgeGate(t *testing.T) {
 			if sessionWakeHasRunnableTemplateInfo(session.Info{Template: "worker"}, cfg) {
 				t.Fatal("test setup: template \"worker\" must not be runnable under this config")
 			}
-			deps := sessionWakeDeps{willNotStart: wakeWillNotStart, resolveSessionID: resolveSessionIDMaterializingNamedBeforeReopen, store: store, cfg: cfg, cityPath: "/city", now: time.Now}
+			deps := sessionWakeDeps{willNotStart: wakeWillNotStart, store: store, cfg: cfg, cityPath: "/city", now: time.Now}
 
 			// The wake is recorded (and a stale create healed), but no agent
 			// runs the template: the shared will-not-start predicate says so
@@ -661,13 +658,12 @@ func TestDoSessionWake_SuspendedRigRejectsWake(t *testing.T) {
 				}
 			}
 			deps := sessionWakeDeps{
-				willNotStart:     wakeWillNotStart,
-				resolveSessionID: resolveSessionIDMaterializingNamedBeforeReopen,
-				store:            store,
-				cfg:              cfg,
-				cityPath:         cityPath,
-				cityResolved:     true,
-				now:              time.Now,
+				willNotStart: wakeWillNotStart,
+				store:        store,
+				cfg:          cfg,
+				cityPath:     cityPath,
+				cityResolved: true,
+				now:          time.Now,
 				withdrawQueuedWaitNudges: func(string, []string) error {
 					return nil
 				},
@@ -1043,9 +1039,8 @@ func TestDoSessionWake_JudgesThePostWakeRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	deps := sessionWakeDeps{
-		willNotStart:     wakeWillNotStart,
-		resolveSessionID: resolveSessionIDMaterializingNamedBeforeReopen,
-		store:            store, cfg: &config.City{Agents: []config.Agent{{Name: "worker"}}}, cityPath: t.TempDir(), cityResolved: true, now: time.Now,
+		willNotStart: wakeWillNotStart,
+		store:        store, cfg: &config.City{Agents: []config.Agent{{Name: "worker"}}}, cityPath: t.TempDir(), cityResolved: true, now: time.Now,
 		withdrawQueuedWaitNudges:  func(string, []string) error { return nil },
 		cityUsesManagedReconciler: func(string) bool { return false },
 		pokeController:            func(string, reconcilekey.Key) error { return nil },
@@ -1078,9 +1073,8 @@ func TestDoSessionWakeReadsTheWorkStoreOnASplitCity(t *testing.T) {
 	}
 	var stderr bytes.Buffer
 	if code := doSessionWake(seat.ID, &bytes.Buffer{}, &stderr, false, sessionWakeDeps{
-		willNotStart:     wakeWillNotStart,
-		resolveSessionID: resolveSessionIDMaterializingNamedBeforeReopen,
-		store:            work, cfg: cfg, cityPath: cityPath, sp: sp, now: time.Now,
+		willNotStart: wakeWillNotStart,
+		store:        work, cfg: cfg, cityPath: cityPath, sp: sp, now: time.Now,
 	}); code != 0 || strings.Contains(stderr.String(), "will not start") {
 		t.Fatalf("doSessionWake = %d, stderr %q; want the work store's claim to override the latch", code, stderr.String())
 	}

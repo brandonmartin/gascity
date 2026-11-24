@@ -29,6 +29,7 @@ next to that code; read the matching file before changing it.
 | `internal/runtime/k8s/` | `internal/runtime/k8s/AGENTS.md` |
 | Input admission | `internal/sourceworkflow/AGENTS.md` |
 | `internal/orders/` | `internal/orders/AGENTS.md` |
+| `internal/sling/` | `internal/sling/AGENTS.md` |
 | `internal/session/` | `internal/session/AGENTS.md` |
 | `internal/sessionlog/` | `internal/sessionlog/AGENTS.md` |
 | `internal/runtime/acp/` | `internal/runtime/acp/AGENTS.md` |

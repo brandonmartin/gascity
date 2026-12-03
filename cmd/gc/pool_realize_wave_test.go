@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -119,26 +120,77 @@ func tenRigPoolCity(maxWakes int) *config.City {
 	return cfg
 }
 
+// rendezvousPoolCreateStore holds session creates until enough are in flight.
+// A timeout releases the waiters if a regression serializes the wave.
+type rendezvousPoolCreateStore struct {
+	*beads.MemStore
+	mu       sync.Mutex
+	gate     chan struct{}
+	want     int
+	active   int
+	max      int
+	released bool
+	timedOut bool
+	timer    *time.Timer
+}
+
+func newRendezvousPoolCreateStore(want int) *rendezvousPoolCreateStore {
+	return &rendezvousPoolCreateStore{MemStore: beads.NewMemStore(), gate: make(chan struct{}), want: want}
+}
+
+func (s *rendezvousPoolCreateStore) Create(bead beads.Bead) (beads.Bead, error) {
+	if bead.Type != sessionBeadType {
+		return s.MemStore.Create(bead)
+	}
+	s.mu.Lock()
+	s.active++
+	if s.active > s.max {
+		s.max = s.active
+	}
+	if !s.released && s.timer == nil {
+		s.timer = time.AfterFunc(2*time.Second, func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if !s.released {
+				s.timedOut = true
+				s.released = true
+				close(s.gate)
+			}
+		})
+	}
+	if !s.released && s.active >= s.want {
+		s.released = true
+		s.timer.Stop()
+		close(s.gate)
+	}
+	s.mu.Unlock()
+	<-s.gate
+	defer func() {
+		s.mu.Lock()
+		s.active--
+		s.mu.Unlock()
+	}()
+	return s.MemStore.Create(bead)
+}
+
 // TestRealizePools_TenRigOneCreatePoolsShareOneCreateWave pins the latency
 // fix: ten pools with one fresh create each run their creates as one bounded
 // wave rather than one pool after another. Serially, at most one create is
 // ever in flight; the wave reaches the realization's worker cap.
 func TestRealizePools_TenRigOneCreatePoolsShareOneCreateWave(t *testing.T) {
-	const createDelay = 50 * time.Millisecond
-
-	serialStore := &delayingPoolCreateStore{MemStore: beads.NewMemStore(), delay: createDelay}
+	serialStore := newRendezvousPoolCreateStore(1)
 	serial := newPoolWaveFixture(t, tenRigPoolCity(10), serialStore, nil)
 	serialDesired := serial.realizeSerially()
-	if got := serialStore.maxConcurrentSessionCreates(); got != 1 {
+	if got := serialStore.max; got != 1 {
 		t.Fatalf("serial reference max concurrent creates = %d, want 1 (one-create pools cannot overlap)", got)
 	}
 
-	waveStore := &delayingPoolCreateStore{MemStore: beads.NewMemStore(), delay: createDelay}
+	waveStore := newRendezvousPoolCreateStore(poolRealizeParallelism)
 	wave := newPoolWaveFixture(t, tenRigPoolCity(10), waveStore, nil)
 	waveDesired, stats := wave.realizeInWave()
 
-	if got := waveStore.maxConcurrentSessionCreates(); got < poolRealizeParallelism {
-		t.Fatalf("wave max concurrent creates = %d, want at least %d across pools; stderr=%q", got, poolRealizeParallelism, wave.stderr.String())
+	if got := waveStore.max; waveStore.timedOut || got < poolRealizeParallelism {
+		t.Fatalf("wave max concurrent creates = %d, want at least %d across pools (rendezvous timed out: %t); stderr=%q", got, poolRealizeParallelism, waveStore.timedOut, wave.stderr.String())
 	}
 	if stats.creates != 10 || stats.createErrors != 0 || stats.realized != 10 || stats.waves != 1 {
 		t.Fatalf("wave stats = %+v, want 10 creates, 0 errors, 10 realized in 1 wave", stats)

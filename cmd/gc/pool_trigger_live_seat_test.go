@@ -901,7 +901,7 @@ func TestPoolTriggerBindWorkDirWithoutBuildParams(t *testing.T) {
 
 // A running seat inside its post-create protection window carries its own
 // SessionBeadID on a new-tier request. Once its trigger is no longer demanded,
-// allocateScaleDemandToConcrete rebinds that request to other work. When that
+// allocateScaleDemandExcluding rebinds that request to other work. When that
 // work is bound to another worktree, the seat is not re-pointed at it: the
 // work gets a fresh session there.
 func TestLegacyProtectedSeatElsewhereLeavesReboundWorkToAFreshSession(t *testing.T) {

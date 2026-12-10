@@ -220,9 +220,10 @@ func filterReadyByRoute(ready []beads.Bead, metadataKey, route string) []beads.B
 }
 
 // controlReadyLabelExcluded reports whether the route-scoped ready filter
-// withholds a row for its labels. It compares exactly, like bd's
-// --exclude-label; the control dispatcher has no hook post-filter, so this
-// is the last word on what it is served.
+// withholds a row for its labels: any dispatch hold in the reserved hold:
+// namespace (beadmeta.HasDispatchHold), or an exact match of a serve rule's
+// excluded label, like bd's --exclude-label. The control dispatcher has no
+// hook post-filter, so this is the last word on what it is served.
 func controlReadyLabelExcluded(labels []string) bool {
 	if beadmeta.HasDispatchHold(labels) {
 		return true

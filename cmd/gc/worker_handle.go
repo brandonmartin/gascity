@@ -489,8 +489,24 @@ func resolvedWorkerSessionEnvWithConfig(cityPath string, cfg *config.City, resol
 	if strings.TrimSpace(cityPath) != "" {
 		sessionEnv = mergeEnv(sessionEnv, cityIdentityAnchorsForCity(cityPath))
 	}
-	processenv.PrependGCBinDirToPATH(sessionEnv, sessionEnv["GC_BIN"])
+	// Put the gc binary's directory on PATH as template creation does, unless
+	// the operator configured PATH: a configured PATH reaches Provider.Start
+	// as written (workspace, provider or agent env).
+	if !envKeyConfigured("PATH", workspaceEnv, resolved.Env, agentEnv) {
+		processenv.PrependGCBinDirToPATH(sessionEnv, sessionEnv["GC_BIN"])
+	}
 	return sessionEnv, nil
+}
+
+// envKeyConfigured reports whether any of the operator-authored env layers
+// names key.
+func envKeyConfigured(key string, layers ...map[string]string) bool {
+	for _, layer := range layers {
+		if _, ok := layer[key]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // workerOperatorEnv returns the operator-authored environment a worker create

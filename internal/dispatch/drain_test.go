@@ -1496,8 +1496,7 @@ func TestProcessDrainSharedFailsClosedForOneShotItemRoute(t *testing.T) {
 		return nil
 	}
 
-	result, err := ProcessControl(beadstest.Graph(store), mustGetBead(t, store, drain.ID), ProcessOptions{
-		Work:               beadstest.Work(store),
+	result, err := processNativeControl(store, mustGetBead(t, store, drain.ID), ProcessOptions{
 		FormulaSearchPaths: []string{dir},
 		PrepareRecipe:      prepare,
 	})

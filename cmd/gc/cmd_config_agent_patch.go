@@ -45,8 +45,8 @@ This command requires a running mutable city API.`,
 				if asJSON {
 					writeJSONError(stdout, stderr, "agent_patch_failed", err.Error(), 1)
 				} else {
-					fmt.Fprintf(stderr, "gc config agent-patch: %v\n", err)
-				} //nolint:errcheck
+					fmt.Fprintf(stderr, "gc config agent-patch: %v\n", err) //nolint:errcheck // best-effort stderr
+				}
 				return errExit
 			}
 			if dir, name, qualified := strings.Cut(args[0], "/"); qualified {
@@ -104,8 +104,8 @@ func runAgentPatchCommand(client *api.Client, name string, change configedit.Age
 		if asJSON {
 			writeJSONError(stdout, stderr, "agent_patch_failed", err.Error(), 1)
 		} else {
-			fmt.Fprintf(stderr, "gc config agent-patch: %v\n", err)
-		} //nolint:errcheck
+			fmt.Fprintf(stderr, "gc config agent-patch: %v\n", err) //nolint:errcheck // best-effort stderr
+		}
 		return errExit
 	}
 	if asJSON {

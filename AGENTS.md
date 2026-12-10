@@ -25,14 +25,11 @@ next to that code; read the matching file before changing it.
 | Asked to run or try Gas City, not change it | README "Get it running" (no build) |
 | `cmd/gc/` | `cmd/gc/AGENTS.md` |
 | `internal/api/`, `internal/events/`, `internal/extmsg/`, CLI code that constructs events or calls the API client, the OpenAPI spec, or the dashboard | `internal/api/AGENTS.md` |
-| `internal/config/` (agent or rig config fields) | `internal/config/AGENTS.md` |
-| `internal/runtime/k8s/` | `internal/runtime/k8s/AGENTS.md` |
+| `internal/{config,doctor}/` | `internal/config/AGENTS.md`, `internal/doctor/AGENTS.md` |
 | Input admission | `internal/sourceworkflow/AGENTS.md` |
-| `internal/orders/` | `internal/orders/AGENTS.md` |
-| `internal/sling/` | `internal/sling/AGENTS.md` |
-| `internal/session/` | `internal/session/AGENTS.md` |
-| `internal/sessionlog/` | `internal/sessionlog/AGENTS.md` |
-| `internal/runtime/acp/` | `internal/runtime/acp/AGENTS.md` |
+| `internal/{orders,sling}/` | `internal/orders/AGENTS.md`, `internal/sling/AGENTS.md` |
+| `internal/{session,sessionlog}/` | `internal/session/AGENTS.md`, `internal/sessionlog/AGENTS.md` |
+| `internal/runtime/{acp,k8s}/` | `internal/runtime/acp/AGENTS.md`, `internal/runtime/k8s/AGENTS.md` |
 | Session creation or lifecycle from `cmd/gc` or `internal/api` | `internal/worker/AGENTS.md` |
 | `internal/cliauth/`, `gc login`, `gc whoami` | `internal/cliauth/AGENTS.md` |
 | `scripts/`, test runners, or git hooks | `scripts/AGENTS.md` |

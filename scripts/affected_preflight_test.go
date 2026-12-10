@@ -3,6 +3,7 @@ package scripts_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -186,13 +187,18 @@ func TestAffectedPreflightSelectsTheDiff(t *testing.T) {
 }
 
 func TestTestGoPkgsBoundsGoTestByGoTestBudget(t *testing.T) {
+	// test-go-pkgs runs the packages through scripts/test-local-parallel, so the
+	// budget reaches go test as the runner's GO_TEST_TIMEOUT. By default that
+	// is the runner's own number (scripts/go-test-budget reads it); a
+	// GO_TEST_BUDGET override replaces it.
+	const runner = ` \./scripts/test-local-parallel unit \./x`
 	for _, tc := range []struct {
 		name string
 		vars []string
-		want string
+		want *regexp.Regexp
 	}{
-		{name: "default", want: "-timeout 15m ./x"},
-		{name: "override", vars: []string{"GO_TEST_BUDGET=3m"}, want: "-timeout 3m ./x"},
+		{name: "default", want: regexp.MustCompile(`GO_TEST_TIMEOUT=[0-9]+[smh]` + runner)},
+		{name: "override", vars: []string{"GO_TEST_BUDGET=3m"}, want: regexp.MustCompile(`GO_TEST_TIMEOUT=3m` + runner)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := append([]string{
@@ -206,8 +212,8 @@ func TestTestGoPkgsBoundsGoTestByGoTestBudget(t *testing.T) {
 			if err != nil {
 				t.Fatalf("make -n test-go-pkgs: %v\n%s", err, out)
 			}
-			if !strings.Contains(string(out), tc.want) {
-				t.Errorf("make -n test-go-pkgs output does not contain %q:\n%s", tc.want, out)
+			if !tc.want.Match(out) {
+				t.Errorf("make -n test-go-pkgs output does not match %q:\n%s", tc.want, out)
 			}
 		})
 	}

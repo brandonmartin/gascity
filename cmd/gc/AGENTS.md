@@ -23,3 +23,10 @@ and parent-root link must resolve, including after CAS and at final delivery.
 Wrapped `ErrNotFound` on an ancestry or teardown read is a failure, even after
 the initial explicit-root lookup succeeded. Root lookup and candidate residence
 may advance to another work leg on proven absence; ancestry failures must not.
+
+# CLI implementation
+
+Session-model ownership diagnostics inspect work separately from message beads:
+mail assignees are delivery recipients and may name historical sessions. Resolve
+known session aliases and alias history before treating an owner token as a
+missing bead ID, and report failures from either coordination-class store.

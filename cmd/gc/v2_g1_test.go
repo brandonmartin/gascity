@@ -36,8 +36,10 @@ var v2G1Env = func() func(string) (string, bool) {
 
 // v2AllocateAllocsCeiling is the recorded allocations of one decide over
 // the 300-session synthetic city (A3 measured 15,819), with headroom for
-// -race jitter.
-const v2AllocateAllocsCeiling = 16900
+// -race jitter. The fork's carried claimant exclusions (ga-u1n0v: the
+// decide pass's ScaleDemandExcludes) add about 225 allocations to upstream
+// main's 16,841, so the fork records 17,125.
+const v2AllocateAllocsCeiling = 17125
 
 // withV2Backlog adds an unassigned, routed, ready backlog spread round-robin
 // over the city's templates, so its demand view holds total work beads.

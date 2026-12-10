@@ -1250,7 +1250,8 @@ func TestDoSessionWake_RefusedWakeOfAPendingSuspendPromisesNoRunningRuntime(t *t
 		t.Fatalf("sp.Start(): %v", err)
 	}
 	deps := sessionWakeDeps{
-		store: store,
+		willNotStart: wakeWillNotStart,
+		store:        store,
 		cfg: &config.City{
 			Agents: []config.Agent{{Name: "worker", Dir: "frontend"}},
 			Rigs:   []config.Rig{{Name: "frontend", SuspendedOnStart: true}},
@@ -1262,7 +1263,7 @@ func TestDoSessionWake_RefusedWakeOfAPendingSuspendPromisesNoRunningRuntime(t *t
 		cityUsesManagedReconciler: func(string) bool { return true },
 		pokeController:            func(string, reconcilekey.Key) error { return nil },
 		sp:                        sp,
-	}
+	}.withSessionResolver()
 
 	var stdout, stderr bytes.Buffer
 	if code := doSessionWake(b.ID, &stdout, &stderr, false, deps); code != 1 {

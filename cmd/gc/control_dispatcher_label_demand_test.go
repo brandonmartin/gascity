@@ -11,6 +11,8 @@ import (
 
 // The open-control demand floor must not wake a dispatcher for rows its
 // unassigned-work serving rules exclude, including on the legacy bare route.
+// Any label in the reserved hold:<reason> namespace parks a row (trimmed,
+// case-insensitive, beadmeta.HasDispatchHold) except a released hold:cleared.
 func TestControlDispatcherDemandExcludesUnservableLabels(t *testing.T) {
 	cfg := labelDemandDispatcherConfig()
 	template := cfg.Agents[0].QualifiedName()
@@ -25,13 +27,14 @@ func TestControlDispatcherDemandExcludesUnservableLabels(t *testing.T) {
 				{name: "human", labels: [][]string{{beadmeta.HumanLabel}}},
 				{name: "hold-mayor", labels: [][]string{{beadmeta.HoldMayorLabel}}},
 				{name: "hold-external", labels: [][]string{{beadmeta.HoldExternalLabel}}},
-				{name: "hold-mayor-noncanonical-served", labels: [][]string{{" Hold:Mayor "}}, want: 1},
-				{name: "hold-external-noncanonical-served", labels: [][]string{{"\tHOLD:EXTERNAL\n"}}, want: 1},
+				{name: "hold-mayor-noncanonical-held", labels: [][]string{{" Hold:Mayor "}}},
+				{name: "hold-external-noncanonical-held", labels: [][]string{{"\tHOLD:EXTERNAL\n"}}},
 				{name: "clean", labels: [][]string{nil}, want: 1},
 				{name: "mixed-case-human", labels: [][]string{{"Human"}}, want: 1},
 				{name: "upper-case-human", labels: [][]string{{"HUMAN"}}, want: 1},
 				{name: "human-like", labels: [][]string{{"human-review"}}, want: 1},
-				{name: "unrelated-hold", labels: [][]string{{"hold:review"}}, want: 1},
+				{name: "reserved-namespace-hold", labels: [][]string{{"hold:review"}}},
+				{name: "released-hold", labels: [][]string{{beadmeta.HoldClearedLabel}}, want: 1},
 				{name: "excluded-after-unrelated-label", labels: [][]string{{"ready", beadmeta.HumanLabel}}},
 				{name: "all-excluded", labels: [][]string{{beadmeta.HumanLabel}, {beadmeta.HoldExternalLabel}}},
 				{name: "excluded-then-clean", labels: [][]string{{beadmeta.HumanLabel}, {beadmeta.HoldMayorLabel}, nil}, want: 1},

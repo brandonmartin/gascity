@@ -177,6 +177,7 @@ go_test(
         "go_test_run_script_test.go",
         "go_toolchain_pin_test.go",
         "gomod_replace_guard_test.go",
+        "gotmpdir_assert_test.go",
         "govulncheck_workflow_test.go",
         "harness_reap_test.go",
         "install_bd_pinned_test.go",

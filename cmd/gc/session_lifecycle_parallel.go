@@ -3422,7 +3422,7 @@ func startPreparedStartCandidate(
 			// downgrade, so the start would succeed without replacing it
 			// (gastownhall/gascity#6298). Remove the corpse first.
 			if stopErr := sp.Stop(name); stopErr != nil && !runtime.IsSessionGone(stopErr) {
-				return false, fmt.Errorf("removing retained dead pane %q: %w", name, stopErr)
+				return sessionpkg.StartRuntimeWitnessUnknown, fmt.Errorf("removing retained dead pane %q: %w", name, stopErr)
 			}
 		}
 	}

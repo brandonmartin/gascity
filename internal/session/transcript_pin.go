@@ -66,7 +66,11 @@ func transcriptProvider(info Info) string {
 // capture, when set, is the ACP JSON-RPC transcript the manager wrote. It
 // outranks workdir discovery and a keyless start, and loses to a keyed native
 // transcript. The store pin passes nil: it has no city to read a capture from.
-func transcriptLadder(info Info, siblings func() ([]Info, error), searchPaths []string, capture func() string) (string, TranscriptLookup, error) {
+//
+// discoverAs, when set, is the provider layout every discovery step looks in
+// (the Claude-layout lookup passes "claude"); empty means the recorded
+// provider. The siblings set is the caller's and keeps the recorded provider.
+func transcriptLadder(info Info, siblings func() ([]Info, error), searchPaths []string, discoverAs string, capture func() string) (string, TranscriptLookup, error) {
 	// The raw work_dir mirror is what same-workdir sibling matching compares
 	// against, so lookups use it verbatim; only the emptiness test is trimmed.
 	workDir := info.WorkDir
@@ -76,7 +80,10 @@ func transcriptLadder(info Info, siblings func() ([]Info, error), searchPaths []
 		}
 		return "", TranscriptNoWorkDir, nil
 	}
-	provider := transcriptProvider(info)
+	provider := discoverAs
+	if provider == "" {
+		provider = transcriptProvider(info)
+	}
 	if len(searchPaths) == 0 {
 		searchPaths = sessionlog.DefaultSearchPaths()
 	}
@@ -155,7 +162,7 @@ func (s *Store) ResolveTranscriptPin(id string, searchPaths []string) (string, e
 	}
 	path, _, err := transcriptLadder(info, func() ([]Info, error) {
 		return s.liveSameWorkDirSessions(info)
-	}, searchPaths, nil)
+	}, searchPaths, "", nil)
 	if err != nil {
 		return "", err
 	}

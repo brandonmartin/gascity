@@ -3535,6 +3535,7 @@ func ensureNudgePoller(cityPath, agentName, sessionName string) error {
 // so the poller never pins a caller's flock after the caller exits.
 func newNudgePollerCommand(exe string, environ []string, cityPath, sessionName, agentName string) (*exec.Cmd, error) {
 	cmd := exec.Command(exe, nudgepoller.CommandArgs(cityPath, sessionName, agentName)...)
+	cmd.Dir = cityPath
 	cmd.Env = nudgepoller.ChildEnv(environ)
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard

@@ -13,6 +13,9 @@ func TestSessionSubmitPollerCommandDropsSessionIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newSessionSubmitPollerCommand: %v", err)
 	}
+	if cmd.Dir != "/city" {
+		t.Fatalf("poller working directory = %q, want city path %q", cmd.Dir, "/city")
+	}
 	for _, entry := range cmd.Env {
 		if strings.HasPrefix(entry, "GC_SESSION_ID=") || strings.HasPrefix(entry, "GC_RUNTIME_EPOCH=") {
 			t.Fatalf("poller env keeps %q: %q", entry, cmd.Env)

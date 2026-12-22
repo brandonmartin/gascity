@@ -1065,6 +1065,7 @@ func ensureSessionSubmitPoller(cityPath, agentName, sessionName string) error {
 // after the caller exits.
 func newSessionSubmitPollerCommand(exe string, environ []string, cityPath, sessionName, agentName string) (*exec.Cmd, error) {
 	cmd := exec.Command(exe, nudgepoller.CommandArgs(cityPath, sessionName, agentName)...)
+	cmd.Dir = cityPath
 	cmd.Env = execenv.WithUsageMetricsDisabled(nudgepoller.ChildEnv(environ))
 	if err := nudgepoller.ScrubInheritedFDs(cmd); err != nil {
 		return nil, fmt.Errorf("building session submit poller command: %w", err)

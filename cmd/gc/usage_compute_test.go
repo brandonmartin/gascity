@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -116,7 +118,7 @@ func TestEmitComputeFactForBead(t *testing.T) {
 	sink := &captureSink{}
 	now := slept.Add(5 * time.Second)
 
-	if !emitComputeFactForBead(context.Background(), sink, store, b, "fake", "demo", now, nil, true) {
+	if !emitComputeFactForBead(context.Background(), sink, beads.SessionStore{Store: store}, b, "fake", "demo", now, nil, true) {
 		t.Fatal("expected first emit to record a fact")
 	}
 	if len(sink.facts) != 1 {
@@ -149,7 +151,7 @@ func TestEmitComputeFactForBead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if emitComputeFactForBead(context.Background(), sink, store, refreshed, "fake", "demo", now, nil, true) {
+	if emitComputeFactForBead(context.Background(), sink, beads.SessionStore{Store: store}, refreshed, "fake", "demo", now, nil, true) {
 		t.Fatal("second emit on same interval must no-op (marker set)")
 	}
 	if len(sink.facts) != 1 {
@@ -180,7 +182,7 @@ func TestEmitComputeFactForBeadMultiInterval(t *testing.T) {
 	}
 	sink := &captureSink{}
 
-	if !emitComputeFactForBead(context.Background(), sink, store, b, "fake", "demo", s1.Add(time.Second), nil, true) {
+	if !emitComputeFactForBead(context.Background(), sink, beads.SessionStore{Store: store}, b, "fake", "demo", s1.Add(time.Second), nil, true) {
 		t.Fatal("interval 1 should emit")
 	}
 
@@ -197,7 +199,7 @@ func TestEmitComputeFactForBeadMultiInterval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !emitComputeFactForBead(context.Background(), sink, store, refreshed, "fake", "demo", s2.Add(time.Second), nil, true) {
+	if !emitComputeFactForBead(context.Background(), sink, beads.SessionStore{Store: store}, refreshed, "fake", "demo", s2.Add(time.Second), nil, true) {
 		t.Fatal("interval 2 should emit a second compute fact")
 	}
 	if len(sink.facts) != 2 {
@@ -225,7 +227,7 @@ func TestEmitComputeFactForBeadSinkErrorIsLogged(t *testing.T) {
 	logf := func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
 	sink := &erroringSink{}
 
-	if emitComputeFactForBead(context.Background(), sink, store, b, "fake", "demo", start.Add(time.Minute), logf, true) {
+	if emitComputeFactForBead(context.Background(), sink, beads.SessionStore{Store: store}, b, "fake", "demo", start.Add(time.Minute), logf, true) {
 		t.Fatal("a failing sink must not report success")
 	}
 	if len(logged) == 0 {
@@ -249,12 +251,12 @@ func TestEmitComputeFactForBeadNoOps(t *testing.T) {
 
 	// No awake_started_at → nothing to bill.
 	b1, _ := store.Create(beads.Bead{Title: "s1", Metadata: map[string]string{"state": "asleep"}})
-	if emitComputeFactForBead(ctx, sink, store, b1, "fake", "demo", now, nil, true) {
+	if emitComputeFactForBead(ctx, sink, beads.SessionStore{Store: store}, b1, "fake", "demo", now, nil, true) {
 		t.Fatal("no awake_started_at must no-op")
 	}
 	// Discard sink → no-op even with a valid interval.
 	b2, _ := store.Create(beads.Bead{Title: "s2", Metadata: map[string]string{"state": "asleep", "awake_started_at": now.Format(time.RFC3339)}})
-	if emitComputeFactForBead(ctx, usage.Discard, store, b2, "fake", "demo", now, nil, true) {
+	if emitComputeFactForBead(ctx, usage.Discard, beads.SessionStore{Store: store}, b2, "fake", "demo", now, nil, true) {
 		t.Fatal("discard sink must no-op")
 	}
 	if len(sink.facts) != 0 {
@@ -285,7 +287,7 @@ func TestEmitComputeFactForBeadHungSinkReturnsPromptly(t *testing.T) {
 	done := make(chan bool, 1)
 	began := time.Now()
 	go func() {
-		done <- emitComputeFactForBead(context.Background(), sink, store, b, "fake", "demo", start.Add(time.Minute), nil, true)
+		done <- emitComputeFactForBead(context.Background(), sink, beads.SessionStore{Store: store}, b, "fake", "demo", start.Add(time.Minute), nil, true)
 	}()
 	var ok bool
 	awaitCond(t, func() bool {
@@ -399,6 +401,7 @@ func liveCodexSessionMeta(start time.Time, workDir, sessionKey string) map[strin
 // transcript search path. The cases differ only in session metadata and in what
 // is on disk, so everything else is built once here.
 type liveSweepHarness struct {
+	t        *testing.T
 	cr       *CityRuntime
 	store    *beads.MemStore
 	meta     map[string]string
@@ -415,6 +418,7 @@ func newLiveSweepHarness(t *testing.T, codexRoot string, meta map[string]string)
 	cfg := &config.City{Daemon: config.DaemonConfig{ObservePaths: []string{codexRoot}}}
 	cs := &controllerState{cityBeadStore: store, usageSink: usage.NewLocalSink(sinkPath), cityName: "demo", cityPath: cityPath}
 	h := liveSweepHarness{
+		t:        t,
 		cr:       &CityRuntime{cs: cs, cfg: cfg, sp: runtime.NewFake(), cityName: "demo", cityPath: cityPath, stderr: io.Discard},
 		store:    store,
 		meta:     meta,
@@ -446,7 +450,7 @@ func (h liveSweepHarness) addSession(t *testing.T, meta map[string]string) sessi
 // The boot pass is driven directly by the one case that covers it, which needs a
 // two-session snapshot anyway.
 func (h liveSweepHarness) tick() {
-	h.cr.emitDueComputeFacts(context.Background(), []session.Info{h.info}, false)
+	awaitClose(h.t, h.cr.startUsageAccounting(context.Background(), []session.Info{h.info}, false), "usage pass")
 }
 
 // memo returns the live-sweep memo the tick holds for this session's current
@@ -1946,5 +1950,273 @@ func TestEmitDueComputeFactsSettlesClosedClaudeIntervalByKey(t *testing.T) {
 				t.Fatalf("usage_close_pending = %q, want settled=%t", pending, c.settled)
 			}
 		})
+	}
+}
+
+// usageBlockedStore holds the usage lane at its first edge read. Snapshot
+// loading and the rest of the controller can continue independently.
+type usageBlockedStore struct {
+	*beads.MemStore
+	id      string
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+	gets    atomic.Int64
+}
+
+func (s *usageBlockedStore) Get(id string) (beads.Bead, error) {
+	if id == s.id {
+		s.gets.Add(1)
+		s.once.Do(func() { close(s.entered); <-s.release })
+	}
+	return s.MemStore.Get(id)
+}
+
+func TestUsageAccountingDoesNotBlockMaintenanceAndIsSingleFlight(t *testing.T) {
+	h := newLiveSweepHarness(t, t.TempDir(), map[string]string{
+		"state": "asleep", "session_name": "usage-worker", "awake_started_at": "2026-01-02T00:00:00Z",
+	})
+	s := &usageBlockedStore{MemStore: h.store, id: h.beadID, entered: make(chan struct{}), release: make(chan struct{})}
+	h.cr.cs.cityBeadStore = s
+	var release sync.Once
+	t.Cleanup(func() { release.Do(func() { close(s.release) }); h.cr.stopUsageAccounting() })
+	returned := make(chan struct{})
+	go func() {
+		beadReconcileMaintenancePhases[0].run(h.cr, &tickPass{ctx: context.Background(), sessionBeads: newSessionBeadSnapshotFromInfos([]session.Info{h.info})})
+		close(returned)
+	}()
+	awaitClose(t, s.entered, "usage store read")
+	awaitClose(t, returned, "maintenance phase while usage is blocked")
+	first := h.cr.startUsageAccounting(context.Background(), []session.Info{h.info}, false)
+	second := h.cr.startUsageAccounting(context.Background(), []session.Info{h.info}, false)
+	if first == nil || first != second || s.gets.Load() != 1 {
+		t.Fatalf("overlapping ticks started another pass: first=%v second=%v reads=%d", first, second, s.gets.Load())
+	}
+	release.Do(func() { close(s.release) })
+	awaitClose(t, first, "usage completion")
+	b, err := h.store.Get(h.beadID)
+	if err != nil || b.Metadata[usageComputeEmittedAtKey] != h.info.AwakeStartedAt {
+		t.Fatalf("usage marker after background pass: bead=%+v err=%v", b, err)
+	}
+}
+
+type usageCancelSink struct {
+	entered  chan struct{}
+	canceled chan struct{}
+}
+
+func (s *usageCancelSink) Record(ctx context.Context, _ usage.Fact) error {
+	close(s.entered)
+	<-ctx.Done()
+	close(s.canceled)
+	return ctx.Err()
+}
+
+func TestUsageAccountingShutdownCancelsAndJoins(t *testing.T) {
+	h := newLiveSweepHarness(t, t.TempDir(), map[string]string{
+		"state": "asleep", "session_name": "usage-worker", "awake_started_at": "2026-01-02T00:00:00Z",
+	})
+	sink := &usageCancelSink{entered: make(chan struct{}), canceled: make(chan struct{})}
+	h.cr.cs.usageSink = sink
+	h.cr.stdout = io.Discard
+	h.cr.preserveSessionsShutdown.Store(true)
+	done := h.cr.startUsageAccounting(context.Background(), []session.Info{h.info}, true)
+	t.Cleanup(h.cr.stopUsageAccounting)
+	awaitClose(t, sink.entered, "usage sink call")
+	stopped := make(chan struct{})
+	go func() { h.cr.shutdown(); close(stopped) }()
+	awaitClose(t, sink.canceled, "usage cancellation on shutdown")
+	awaitClose(t, stopped, "controller shutdown")
+	awaitClose(t, done, "usage joined before shutdown returned")
+	if next := h.cr.startUsageAccounting(context.Background(), []session.Info{h.info}, false); next != nil {
+		t.Fatal("shutdown permitted a new usage pass")
+	}
+	b, err := h.store.Get(h.beadID)
+	if err != nil || b.Metadata[usageComputeEmittedAtKey] != "" {
+		t.Fatalf("canceled pass committed interval: %+v, %v", b, err)
+	}
+}
+
+func TestUsageAccountingSnapshotSurvivesReloadAndNextPassUsesNewConfig(t *testing.T) {
+	h := newLiveSweepHarness(t, t.TempDir(), map[string]string{
+		"state": "asleep", "session_name": "usage-worker", "awake_started_at": "2026-01-02T00:00:00Z",
+	})
+	h.cr.cfg.Session.Provider = "before-reload"
+	sink := &captureSink{}
+	h.cr.cs.usageSink = sink
+	s := &usageBlockedStore{MemStore: h.store, id: h.beadID, entered: make(chan struct{}), release: make(chan struct{})}
+	h.cr.cs.cityBeadStore = s
+	var release sync.Once
+	t.Cleanup(func() { release.Do(func() { close(s.release) }); h.cr.stopUsageAccounting() })
+	other := h.addSession(t, map[string]string{
+		"state": "asleep", "session_name": "second-worker", "awake_started_at": h.info.AwakeStartedAt,
+	})
+	rows := []session.Info{h.info, other}
+	done := h.cr.startUsageAccounting(context.Background(), rows, false)
+	awaitClose(t, s.entered, "usage store read")
+	// The tick owns its snapshot; a background pass must not retain its slice.
+	rows[1] = session.Info{}
+	// This is the same publication fence used by publishRuntimeConfig, without
+	// introducing unrelated API/store reload I/O into the race regression.
+	h.cr.serviceStateMu.Lock()
+	h.cr.cfg = &config.City{Session: config.SessionConfig{Provider: "after-reload"}}
+	h.cr.sp = runtime.NewFake()
+	h.cr.serviceStateMu.Unlock()
+	h.cr.usageNow = func() time.Time { return time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC) }
+	release.Do(func() { close(s.release) })
+	awaitClose(t, done, "old-config usage completion")
+	if len(sink.facts) != 2 {
+		t.Fatalf("retained candidate snapshot lost a row: facts=%+v", sink.facts)
+	}
+	for _, fact := range sink.facts {
+		if fact.Runtime != "before-reload" {
+			t.Fatalf("in-flight pass used replacement config: %+v", fact)
+		}
+	}
+	third := h.addSession(t, map[string]string{
+		"state": "asleep", "session_name": "third-worker", "awake_started_at": h.info.AwakeStartedAt,
+	})
+	awaitClose(t, h.cr.startUsageAccounting(context.Background(), []session.Info{third}, false), "new-config usage pass")
+	if len(sink.facts) != 3 || sink.facts[2].Runtime != "after-reload" || sink.facts[2].At != h.cr.usageNow().UnixMilli() {
+		t.Fatalf("next pass did not use replacement config/clock: %+v", sink.facts)
+	}
+}
+
+func TestUsageAccountingTraceCounts(t *testing.T) {
+	h := newLiveSweepHarness(t, t.TempDir(), map[string]string{
+		"state": "asleep", "session_name": "usage-worker", "awake_started_at": "2026-01-02T00:00:00Z",
+	})
+	h.cr.trace = newSessionReconcilerTracer(h.cr.cityPath, "demo", io.Discard)
+	t.Cleanup(func() { h.cr.stopUsageAccounting(); _ = h.cr.trace.Close() })
+	live := h.addSession(t, map[string]string{
+		"state": "active", "session_name": "live-worker", "awake_started_at": h.info.AwakeStartedAt,
+	})
+	closed, err := h.store.Create(beads.Bead{
+		Type: session.BeadType, Status: "closed", Labels: []string{session.LabelSession},
+		Metadata: map[string]string{
+			"state": "active", "awake_started_at": h.info.AwakeStartedAt,
+			session.MetadataKeyUsageClosePending: "true", session.MetadataKeyUsageClosedAt: "2026-01-02T00:01:00Z",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := h.cr.startUsageAccounting(context.Background(), []session.Info{h.info, live}, false)
+	awaitClose(t, done, "traced usage pass")
+	if err := h.cr.trace.Close(); err != nil {
+		t.Fatal(err)
+	}
+	records, err := ReadTraceRecords(traceCityRuntimeDir(h.cr.cityPath), TraceFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	usageCycles := make(map[string]bool)
+	for _, rec := range records {
+		if rec.RecordType == TraceRecordCycleStart && rec.TickTrigger == "usage" {
+			usageCycles[rec.TickID] = true
+		}
+	}
+	found := false
+	for _, rec := range records {
+		if rec.Fields["operation_name"] != "bead_reconcile.emit_due_compute_facts" {
+			continue
+		}
+		found = true
+		if !usageCycles[rec.TickID] || rec.SiteCode != TraceSiteControllerTickPhase || rec.OutcomeCode != TraceOutcomeComplete {
+			t.Fatalf("usage phase identity/outcome: %+v", rec)
+		}
+		for field, want := range map[string]float64{"candidate_count": 2, "live_sweep_count": 1, "terminal_count": 1, "closed_count": 1} {
+			if rec.Fields[field] != want {
+				t.Errorf("%s=%v, want %v", field, rec.Fields[field], want)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("missing usage phase trace")
+	}
+	b, err := h.store.Get(closed.ID)
+	if err != nil || b.Metadata[session.MetadataKeyUsageClosePending] != "" {
+		t.Fatalf("closed interval not settled: %+v, %v", b, err)
+	}
+}
+
+type usageCallbackSink struct{ record func(usage.Fact) error }
+
+func (s usageCallbackSink) Record(_ context.Context, f usage.Fact) error { return s.record(f) }
+
+func TestUsageAccountingRechecksIntervalBeforeComputeMarker(t *testing.T) {
+	h := newLiveSweepHarness(t, t.TempDir(), map[string]string{
+		"state": "asleep", "session_name": "usage-worker", "awake_started_at": "2026-01-02T00:00:00Z",
+	})
+	b, err := h.store.Get(h.beadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sink := usageCallbackSink{record: func(_ usage.Fact) error {
+		return h.store.SetMetadataBatch(h.beadID, map[string]string{"state": "active", "awake_started_at": "2026-01-03T00:00:00Z"})
+	}}
+	if !emitComputeFactForBead(context.Background(), sink, beads.SessionStore{Store: h.store}, b, "fake", "demo", time.Now(), nil, true) {
+		t.Fatal("old interval's fact was not recorded")
+	}
+	fresh, err := h.store.Get(h.beadID)
+	if err != nil || fresh.Metadata[usageComputeEmittedAtKey] != "" {
+		t.Fatalf("old fact committed a new interval's marker: %+v, %v", fresh, err)
+	}
+}
+
+func TestUsageAccountingDoesNotBlockLegacyReconcile(t *testing.T) {
+	for _, boot := range []bool{true, false} {
+		t.Run(fmt.Sprintf("boot=%t", boot), func(t *testing.T) {
+			cr, store := newPhaseFixtureRuntime(t, false, false)
+			if err := store.Store.SetMetadata("gc-1", "awake_started_at", "2026-01-02T00:00:00Z"); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.Store.SetMetadata("gc-1", "state", "asleep"); err != nil {
+				t.Fatal(err)
+			}
+			sink := &usageCancelSink{entered: make(chan struct{}), canceled: make(chan struct{})}
+			cr.cs.usageSink = sink
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(func() { cancel(); cr.stopUsageAccounting() })
+			snapshot, err := loadSessionBeadSnapshot(store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Hold a pass before the reconcile can change the row's lifecycle
+			// state. The tick must join this flight without waiting for it.
+			pending := cr.startUsageAccounting(ctx, snapshot.OpenInfos(), boot)
+			awaitClose(t, sink.entered, "usage sink before legacy reconcile")
+			returned := make(chan struct{})
+			go func() {
+				cr.beadReconcileTick(ctx, newSeatWork(cr.workLegs()), DesiredStateResult{
+					State: map[string]TemplateParams{"worker": {Command: "old-cmd", SessionName: "worker", TemplateName: "worker"}},
+				}, snapshot, nil, boot)
+				close(returned)
+			}()
+			awaitClose(t, returned, "legacy reconcile while usage sink is blocked")
+			cancel()
+			cr.stopUsageAccounting()
+			awaitClose(t, pending, "usage canceled after legacy reconcile")
+		})
+	}
+}
+
+func TestUsageAccountingRechecksCloseIdentityBeforeClearingMarkers(t *testing.T) {
+	h := newLiveSweepHarness(t, t.TempDir(), map[string]string{
+		"state": "active", "session_name": "usage-worker", "awake_started_at": "2026-01-02T00:00:00Z",
+		session.MetadataKeyUsageClosePending: "true", session.MetadataKeyUsageClosedAt: "2026-01-02T00:01:00Z",
+	})
+	if err := h.store.Close(h.beadID); err != nil {
+		t.Fatal(err)
+	}
+	h.cr.cs.usageSink = usageCallbackSink{record: func(_ usage.Fact) error {
+		// A later close now owns the persisted marker. The pass may account
+		// the old interval, but must not clear that later close's markers.
+		return h.store.SetMetadata(h.beadID, session.MetadataKeyUsageClosedAt, "2026-01-02T00:02:00Z")
+	}}
+	awaitClose(t, h.cr.startUsageAccounting(context.Background(), nil, false), "closed-interval usage pass")
+	fresh, err := h.store.Get(h.beadID)
+	if err != nil || fresh.Metadata[session.MetadataKeyUsageClosePending] != "true" || fresh.Metadata[usageComputeEmittedAtKey] != "" {
+		t.Fatalf("old pass cleared a newer close's markers: %+v, %v", fresh, err)
 	}
 }

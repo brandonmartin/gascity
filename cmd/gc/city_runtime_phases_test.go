@@ -184,6 +184,12 @@ func (s *opRecordingStore) DepList(id, direction string) ([]beads.Dep, error) {
 // closeTrace closes the runtime's tracer and returns what it wrote.
 func closeTrace(t *testing.T, cr *CityRuntime) []SessionReconcilerTraceRecord {
 	t.Helper()
+	cr.usagePassMu.Lock()
+	done := cr.usagePassDone
+	cr.usagePassMu.Unlock()
+	if done != nil {
+		awaitClose(t, done, "background usage before trace close")
+	}
 	if err := cr.trace.Close(); err != nil {
 		t.Fatalf("closing the tracer: %v", err)
 	}
@@ -197,10 +203,16 @@ func closeTrace(t *testing.T, cr *CityRuntime) []SessionReconcilerTraceRecord {
 // operationRecords returns the controller operation records, in order, as
 // "site operation_name".
 func operationRecords(records []SessionReconcilerTraceRecord) []string {
+	usageCycles := make(map[string]bool)
+	for _, r := range records {
+		if r.RecordType == TraceRecordCycleStart && r.TickTrigger == "usage" {
+			usageCycles[r.TickID] = true
+		}
+	}
 	var ops []string
 	for _, r := range records {
 		name := fmt.Sprint(r.Fields["operation_name"])
-		if r.RecordType != TraceRecordOperation || r.SiteCode == TraceSiteRuntimeInventoryPass || phaseInternalRecord(name) {
+		if r.RecordType != TraceRecordOperation || r.SiteCode == TraceSiteRuntimeInventoryPass || usageCycles[r.TickID] || phaseInternalRecord(name) {
 			continue
 		}
 		ops = append(ops, fmt.Sprintf("%s %s", r.SiteCode, name))
@@ -852,13 +864,25 @@ func TestCityRuntimeTickV2RunsMaintenancePhasesOnly(t *testing.T) {
 		"controller.tick.phase process_convergence_requests",
 		"controller.tick.phase convergence_tick",
 	})
-	assertLinesEqual(t, "v2 tick store calls", store.recorded(), []string{
+	// Usage runs independently of the remaining tick. Preserve each lane's
+	// own operation order without imposing a cross-goroutine ordering.
+	var tickCalls, usageCalls []string
+	for _, call := range store.recorded() {
+		if call == "Get gc-1" || call == "List status= type= label=gc:session metadata=usage_close_pending include_closed=true live=false" {
+			usageCalls = append(usageCalls, call)
+		} else {
+			tickCalls = append(tickCalls, call)
+		}
+	}
+	assertLinesEqual(t, "v2 usage store calls", usageCalls, []string{
+		"Get gc-1",
+		"List status= type= label=gc:session metadata=usage_close_pending include_closed=true live=false",
+	})
+	assertLinesEqual(t, "v2 tick store calls", tickCalls, []string{
 		"List status=open type=session label= metadata= include_closed=false live=false",
 		"List status=open type= label=gc:session metadata= include_closed=false live=false",
 		"List status= type= label=gc:extmsg-binding metadata= include_closed=false live=false",
 		"List status= type= label=gc:extmsg-group-participant metadata= include_closed=false live=false",
-		"Get gc-1",
-		"List status= type= label=gc:session metadata=usage_close_pending include_closed=true live=false",
 	})
 	if writes := storeWrites(store.recorded()); len(writes) != 0 {
 		t.Errorf("the v2 tick phases wrote to the store: %v", writes)

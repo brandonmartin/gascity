@@ -311,6 +311,14 @@ type CityRuntime struct {
 	// ticks.
 	deadAssigneeKeeps deadAssigneeKeepLog
 
+	// usagePassMu guards launch/shutdown only; the single flight owns usage
+	// bookkeeping until usagePassDone closes. Shutdown cancels and joins it
+	// before closing trace/storage, including preserve-sessions city stops.
+	usagePassMu      sync.Mutex
+	usagePassDone    chan struct{}
+	usagePassCancel  context.CancelFunc
+	usagePassStopped bool
+
 	// liveSweepMemos carries the live model-usage sweep's per-session memo: the
 	// resolved transcript path, whether discovery definitively found nothing, and
 	// the sweep-interval floor. The worker factory is rebuilt per tick, so this
@@ -3434,12 +3442,10 @@ func (cr *CityRuntime) beadReconcileTick(ctx context.Context, sw *SeatWork, resu
 		recordPhase(TraceSiteSessionSnapshot, "bead_reconcile.load_session_snapshot", phaseStart, traceSessionSnapshotFields(sessionBeads))
 		result.SessionQueryPartial = result.SessionQueryPartial || sessionQueryPartial
 	}
-	// Emit any due compute usage facts by reusing the open-session snapshot this
-	// tick already loaded, rather than issuing a second redundant store scan. The
-	// boot pass covers the whole fleet at once on the readiness path, so it takes
-	// only the marker-gated terminal lane and leaves the fleet-proportional live
-	// lane to the first steady-state tick.
-	cr.emitDueComputeFacts(ctx, sessionBeads.OpenInfos(), bootReconcile)
+	// Launch single-flight usage accounting from this tick's candidate snapshot.
+	// Ledger reads, transcript sweeps and fact writes run outside the tick; the
+	// boot pass retains its terminal-only exclusions.
+	cr.startUsageAccounting(ctx, sessionBeads.OpenInfos(), bootReconcile)
 	// Historical sidecar reconciliation is supervisor-owned and asynchronous.
 	// Keep it off the synchronous boot/readiness pass; the first steady-state
 	// patrol starts one bounded-batch background pass without delaying city
@@ -5357,6 +5363,7 @@ func (cr *CityRuntime) shutdown() {
 				fmt.Fprintf(cr.stderr, "%s: closing the storage binding: %v\n", cr.logPrefix, err) //nolint:errcheck // best-effort stderr
 			}
 		}()
+		cr.stopUsageAccounting()
 		asyncStartsDrained := cr.waitForAsyncStarts()
 		cr.waitForAsyncStops()
 		preserveSessions := cr.preserveSessionsShutdown.Load()

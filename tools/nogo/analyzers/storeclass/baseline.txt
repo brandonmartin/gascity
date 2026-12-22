@@ -1604,8 +1604,6 @@ cmd/gc/subagent_kill_guard.go	refuseKillForLiveSubagents	raw-param	1
 cmd/gc/subagent_kill_guard.go	sessionTargetHandleResolver	raw-type	1
 cmd/gc/template_resolve.go	resolveTemplate	mint	1
 cmd/gc/transcriptmeta_reconcile.go	CityRuntime.startHistoricalTranscriptMetaReconcile	unwrap	2
-cmd/gc/usage_compute.go	CityRuntime.emitDueComputeFacts	unwrap	1
-cmd/gc/usage_compute.go	emitComputeFactForBead	raw-param	1
 cmd/gc/v2_session_migration.go	readV2SessionMigration	raw-param	2
 cmd/gc/warm_bind_nudge.go	deliverWarmBindClaimNudge	raw-param	1
 cmd/gc/warm_bind_nudge.go	markWarmBindBinding	raw-param	1

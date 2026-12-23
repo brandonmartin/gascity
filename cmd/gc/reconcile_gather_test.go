@@ -481,7 +481,8 @@ func TestGatherReusesTheDemandProbeStores(t *testing.T) {
 // synthetic city. Exact local legs also need input-admitted readings before
 // the planner consumes them; the planner itself still performs no live reads.
 func fixtureDemandRecording(now time.Time, env externalReadsEnv) *externalReadsRecording {
-	lane := &externalReadsLane{stderr: io.Discard, sourceDeadline: time.Second}
+	// The gate judges in real time: no host may be slow enough to leave rows ungated.
+	lane := &externalReadsLane{stderr: io.Discard, sourceDeadline: time.Second, gateDeadline: time.Hour}
 	rec := &externalReadsRecording{Seq: 1, FreshFor: time.Minute, Sources: make(map[sourceKey]sourceResult)}
 	for _, source := range lane.sources(env) {
 		if source.key.kind == sourceScaleCheck {

@@ -442,6 +442,7 @@ func resolvedWorkerSessionConfigWithConfig(
 				ResumeCommand: resolved.ResumeCommand,
 				SessionIDFlag: resolved.SessionIDFlag,
 			},
+			TranscriptProbeCommand: resolved.TranscriptProbeCommand,
 			Hints: func() runtime.Config {
 				hints := workerSessionCreateHints(resolved)
 				hints.Env = sessionEnv
@@ -897,6 +898,7 @@ func resolvedWorkerRuntimeWithConfigAndMetadata(cityPath string, cfg *config.Cit
 			ResumeCommand: resumeCommand,
 			SessionIDFlag: resolved.SessionIDFlag,
 		},
+		TranscriptProbeCommand: resolved.TranscriptProbeCommand,
 	}, nil
 }
 

@@ -13,8 +13,7 @@ import (
 // into a tree that may no longer exist, and once it is gone the nolint and
 // generated-file processors cannot read the source: every suppressed finding
 // leaks and a clean tree lints red. The Makefile keeps the fallback cache
-// inside the checkout unless the caller chooses one; lint-with-cache uses
-// private seed copies.
+// inside the checkout unless the caller chooses one or sets LINT_CACHE_ROOT.
 func TestLintCacheDefaultsToTheCheckout(t *testing.T) {
 	makefile, err := os.ReadFile(filepath.Join(repoRoot(t), "Makefile"))
 	if err != nil {
@@ -42,7 +41,7 @@ func TestLintCacheDefaultsToTheCheckout(t *testing.T) {
 	}
 }
 
-// When scratch seeding is off, checkouts have independent defaults and an
+// Without LINT_CACHE_ROOT, checkouts have independent defaults and an
 // explicit GOLANGCI_LINT_CACHE still wins.
 func TestLintCacheIsScopedPerCheckout(t *testing.T) {
 	fixture := newPRStaticScopeFixture(t, map[string]string{
@@ -74,7 +73,7 @@ printf '%s\n' "${GOLANGCI_LINT_CACHE-unset}" >> "$LINT_CACHE_LOG"
 			}
 			env = append(env, entry)
 		}
-		cmd.Env = append(append(env, "LINT_CACHE_ROOT=off", "LINT_CACHE_LOG="+cacheLog), extraEnv...)
+		cmd.Env = append(append(env, "LINT_CACHE_ROOT=", "LINT_CACHE_LOG="+cacheLog), extraEnv...)
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("lint-golangci failed: %v\n%s", err, output)
 		}

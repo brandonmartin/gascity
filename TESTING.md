@@ -2117,9 +2117,11 @@ wins:
 LOCAL_TEST_JOBS=48 CMD_GC_PROCESS_TOTAL=12 make test-local-full-parallel
 ```
 
-Both `go test` jobs in `make test-fast-parallel` — the `unit-core` package sweep
-and the `cmd/gc` shards — share one 20m per-package budget. A package's wall
-time under the fan-out is well above its runtime in isolation, so with Go's
+The `unit-core` package sweep and `cmd/gc` shards in `make test-fast-parallel`
+share one 20m per-package budget. The unit sweep distributes sorted packages
+round-robin across four jobs by default; set `UNIT_CORE_TOTAL` to change the
+shard count. The existing `LOCAL_TEST_JOBS` concurrency limit still applies.
+A package's wall time under the fan-out is well above its runtime in isolation, so with Go's
 built-in 10m default (which the unit sweep alone used to inherit) contention
 panicked six packages with `test timed out after 10m0s` while they were still
 working through their test lists. The unit sweep and the shards contend for the
@@ -2134,7 +2136,8 @@ GO_TEST_TIMEOUT=30m make test-fast-parallel
 
 `make test-go` (behind `make check-go` and the full fallback in
 `check-affected`) and `make test-go-pkgs` use the same runner in `unit` mode.
-It resolves the selected packages, sweeps non-`cmd/gc` packages together, and
+It resolves the selected packages, splits non-`cmd/gc` packages across
+`UNIT_CORE_TOTAL` shards (default 4, never more than there are packages), and
 partitions `cmd/gc` across `CMD_GC_PROCESS_TOTAL` shards (default 6). The
 sweep runs at most `UNIT_TEST_JOBS` jobs concurrently (default 4), with
 per-job package parallelism divided across that budget. All jobs use
@@ -2147,7 +2150,7 @@ package's entire timeout. The Mac core sweep (`make test-mac`) excludes
 
 `GO_TEST_TIMEOUT=30m make test-go` overrides the budget for every job.
 With `OBSERVABLE_TEST_LOG=/path/tests.jsonl`, unit mode writes separate
-`tests-unit-core.jsonl` and `tests-unit-cmd-gc-N-of-M.jsonl` sibling logs;
+`tests-unit-core-N-of-M.jsonl` and `tests-unit-cmd-gc-N-of-M.jsonl` sibling logs;
 concurrent jobs never truncate each other's evidence. A failed job prints
 its log path and failure details. When a package hits its budget,
 `scripts/go-test-observable` prints the test binary's running-tests header

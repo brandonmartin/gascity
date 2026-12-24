@@ -32,7 +32,7 @@ func sweepTimeoutFlag(t *testing.T, target, observableName, override string) str
 	t.Helper()
 	cmd := makeCommand("-n", target, sweepDryRunPkgs, "GO_TEST_PKGS=./cmd/gc")
 	cmd.Dir = repoRoot(t)
-	cmd.Env = append(os.Environ(), "GO_TEST_TIMEOUT="+override, "UNIT_TEST_JOBS=4", "CMD_GC_PROCESS_TOTAL=6")
+	cmd.Env = append(os.Environ(), "GO_TEST_TIMEOUT="+override, "UNIT_TEST_JOBS=4", "CMD_GC_PROCESS_TOTAL=6", "UNIT_CORE_TOTAL=7")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("make -n %s failed: %v\n%s", target, err, out)
@@ -40,7 +40,7 @@ func sweepTimeoutFlag(t *testing.T, target, observableName, override string) str
 	marker := "scripts/go-test-observable " + observableName + " -- "
 	for _, line := range strings.Split(string(out), "\n") {
 		if strings.Contains(line, "./scripts/test-local-parallel unit ") {
-			if !strings.Contains(line, "LOCAL_TEST_JOBS=4 ") || !strings.Contains(line, "CMD_GC_PROCESS_TOTAL=6 ") {
+			if !strings.Contains(line, "LOCAL_TEST_JOBS=4 ") || !strings.Contains(line, "CMD_GC_PROCESS_TOTAL=6 ") || !strings.Contains(line, "UNIT_CORE_TOTAL=7 ") {
 				t.Fatalf("unit sweep must retain bounded shard fan-out: %s", line)
 			}
 			match := regexp.MustCompile(`GO_TEST_TIMEOUT=(\S+)`).FindStringSubmatch(line)

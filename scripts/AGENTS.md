@@ -128,8 +128,9 @@ restates it and runs each shard through the real script).
 
 `make test-go` and `test-go-pkgs` call `test-local-parallel unit` with their
 package selectors. Resolve selectors with `go list` before partitioning:
-`cmd/gc` runs only in its shards, all other selected packages run in one
-core sweep, and failed or empty enumeration fails closed. Preserve the
+`cmd/gc` runs only in its shards, all other selected packages are split
+round-robin over at most `UNIT_CORE_TOTAL` core shards (none of them empty),
+and failed or empty enumeration fails closed. Preserve the
 four-job default (`UNIT_TEST_JOBS`), shared timeout, `-count=1`,
 `GC_FAST_UNIT=1`, hermetic environment, slot and process-cleanup boundaries.
 Shard discovery includes examples and fuzz seeds as well as tests, so

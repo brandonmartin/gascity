@@ -39,6 +39,9 @@ elif args[0] == 'list':
     if (root / 'list-fail').exists():
         print('broken package enumeration', file=sys.stderr)
         sys.exit(19)
+    extra = root / 'list-extra'
+    if extra.exists():
+        print(extra.read_text(), end='')
     print('github.com/gastownhall/gascity/internal/config')
     if './internal/config' not in args:
         print('github.com/gastownhall/gascity/cmd/gc')
@@ -99,6 +102,35 @@ else:
         self.assertCountEqual(selected, ['TestAlpha', 'TestBeta', 'TestGamma', 'TestDelta',
                                          'ExampleUsage', 'FuzzInput'])
         self.assertEqual(len(list(self.root.glob('tests-*.jsonl'))), 3)
+
+    def core_shards(self):
+        prefix = 'github.com/gastownhall/gascity/'
+        return sorted([a[len(prefix):] for a in r['args'] if a.startswith(prefix)]
+                      for r in self.records() if '-run' not in r['args'])
+
+    def test_core_sweep_is_sharded_round_robin(self):
+        # Listed out of order: the split is over the sorted package list.
+        (self.root / 'list-extra').write_text(''.join(
+            f'github.com/gastownhall/gascity/internal/{name}\n' for name in ('e', 'b', 'd', 'a')))
+        self.env['UNIT_CORE_TOTAL'] = '2'
+        run = self.run_sweep('./...')
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn('LOCAL_TEST_JOBS=2 inner_p=1', run.stdout)
+        self.assertEqual(self.core_shards(), [['internal/a', 'internal/config', 'internal/e'],
+                                              ['internal/b', 'internal/d']])
+        # Queued before the cmd/gc shards, each with its own log.
+        self.assertLess(run.stdout.index('[unit-core-1-of-2] start'),
+                        run.stdout.index('[unit-cmd-gc-1-of-2] start'))
+        self.assertEqual(sorted(p.name for p in self.root.glob('tests-unit-core-*.jsonl')),
+                         ['tests-unit-core-1-of-2.jsonl', 'tests-unit-core-2-of-2.jsonl'])
+
+    def test_core_shards_never_outnumber_packages(self):
+        # A shard without packages would make go test run the current directory.
+        (self.root / 'list-extra').write_text('github.com/gastownhall/gascity/internal/a\n')
+        self.env['UNIT_CORE_TOTAL'] = '7'
+        run = self.run_sweep('./internal/config')
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual(self.core_shards(), [['internal/a'], ['internal/config']])
 
     def test_scoped_sweep_does_not_add_cmd_gc(self):
         run = self.run_sweep('./internal/config')

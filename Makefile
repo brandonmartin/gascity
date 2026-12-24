@@ -576,12 +576,12 @@ test: bazel-tmpdir
 ## The skipped cmd/gc process-backed scenarios remain covered by
 ## `make test-cmd-gc-process` locally and in CI by bazel.yml's integration-packages lane.
 ## Partition cmd/gc across CMD_GC_PROCESS_TOTAL shards using the shared runner,
-## bounded by UNIT_TEST_JOBS (default 4). Other packages keep one sweep; every
-## job uses -count=1 so the run reports actual results.
+## and the other packages across UNIT_CORE_TOTAL, bounded by UNIT_TEST_JOBS
+## (default 4). Every job uses -count=1 so the run reports actual results.
 ## The per-package -timeout is GO_TEST_BUDGET (below): the fan-out's number,
 ## or GO_TEST_TIMEOUT=30m make test-go on a loaded host.
 ## Wrapped in $(TEST_ENV) — see comment above for why.
-UNIT_TEST_RUNNER = GC_PUSH_GATE_NO_CAP="$${GC_PUSH_GATE_NO_CAP-}" PUSH_GATE_MAX_CONCURRENT="$${PUSH_GATE_MAX_CONCURRENT-}" PUSH_GATE_MAX_WAIT_SECONDS="$${PUSH_GATE_MAX_WAIT_SECONDS-}" PUSH_GATE_POLL_SECONDS="$${PUSH_GATE_POLL_SECONDS-}" LOCAL_TEST_JOBS=$(UNIT_TEST_JOBS) CMD_GC_PROCESS_TOTAL=$(CMD_GC_PROCESS_TOTAL) GO_TEST_TIMEOUT=$(GO_TEST_BUDGET) ./scripts/test-local-parallel unit
+UNIT_TEST_RUNNER = GC_PUSH_GATE_NO_CAP="$${GC_PUSH_GATE_NO_CAP-}" PUSH_GATE_MAX_CONCURRENT="$${PUSH_GATE_MAX_CONCURRENT-}" PUSH_GATE_MAX_WAIT_SECONDS="$${PUSH_GATE_MAX_WAIT_SECONDS-}" PUSH_GATE_POLL_SECONDS="$${PUSH_GATE_POLL_SECONDS-}" LOCAL_TEST_JOBS=$(UNIT_TEST_JOBS) CMD_GC_PROCESS_TOTAL=$(CMD_GC_PROCESS_TOTAL) UNIT_CORE_TOTAL=$(UNIT_CORE_TOTAL) GO_TEST_TIMEOUT=$(GO_TEST_BUDGET) ./scripts/test-local-parallel unit
 test-go: test-fsys-darwin-compile
 	$(TEST_ENV) GOFLAGS="$(QUALITY_GATE_GOFLAGS)" $(UNIT_TEST_RUNNER) ./...
 
@@ -658,7 +658,7 @@ GO_TEST_BUDGET = $(or $(shell GO_TEST_TIMEOUT="$(GO_TEST_TIMEOUT)" ./scripts/go-
 
 ## test-fast-parallel: run the default fast suite with cmd/gc sharded locally
 test-fast-parallel:
-	$(TEST_ENV) GC_PUSH_GATE_NO_CAP="$${GC_PUSH_GATE_NO_CAP-}" PUSH_GATE_MAX_CONCURRENT="$${PUSH_GATE_MAX_CONCURRENT-}" PUSH_GATE_MAX_WAIT_SECONDS="$${PUSH_GATE_MAX_WAIT_SECONDS-}" PUSH_GATE_POLL_SECONDS="$${PUSH_GATE_POLL_SECONDS-}" LOCAL_TEST_JOBS=$(LOCAL_TEST_JOBS) CMD_GC_PROCESS_TOTAL=$(CMD_GC_PROCESS_TOTAL) GO_TEST_TIMEOUT=$(GO_TEST_TIMEOUT) ./scripts/test-local-parallel fast
+	$(TEST_ENV) GC_PUSH_GATE_NO_CAP="$${GC_PUSH_GATE_NO_CAP-}" PUSH_GATE_MAX_CONCURRENT="$${PUSH_GATE_MAX_CONCURRENT-}" PUSH_GATE_MAX_WAIT_SECONDS="$${PUSH_GATE_MAX_WAIT_SECONDS-}" PUSH_GATE_POLL_SECONDS="$${PUSH_GATE_POLL_SECONDS-}" LOCAL_TEST_JOBS=$(LOCAL_TEST_JOBS) CMD_GC_PROCESS_TOTAL=$(CMD_GC_PROCESS_TOTAL) UNIT_CORE_TOTAL=$(UNIT_CORE_TOTAL) GO_TEST_TIMEOUT=$(GO_TEST_TIMEOUT) ./scripts/test-local-parallel fast
 
 ## test-fsys-darwin-compile: cross-compile internal/fsys for macOS so
 ## unix.Stat_t field-type regressions fail in the default fast test path.
@@ -708,6 +708,7 @@ test-productmetrics-testhook:
 
 CMD_GC_PROCESS_SHARD ?= 1
 CMD_GC_PROCESS_TOTAL ?= 6
+UNIT_CORE_TOTAL ?= 4
 # Soak knobs: run each shard's tests CMD_GC_PROCESS_COUNT times (go test
 # -count) under a CMD_GC_PROCESS_TIMEOUT package timeout.
 CMD_GC_PROCESS_COUNT ?= 1
@@ -926,7 +927,7 @@ test-integration-shards-parallel:
 
 ## test-local-full-parallel: run fast unit, cmd/gc process, and integration shards concurrently
 test-local-full-parallel:
-	LOCAL_TEST_JOBS=$(LOCAL_TEST_JOBS) CMD_GC_PROCESS_TOTAL=$(CMD_GC_PROCESS_TOTAL) ./scripts/test-local-parallel full
+	LOCAL_TEST_JOBS=$(LOCAL_TEST_JOBS) CMD_GC_PROCESS_TOTAL=$(CMD_GC_PROCESS_TOTAL) UNIT_CORE_TOTAL=$(UNIT_CORE_TOTAL) ./scripts/test-local-parallel full
 
 ## test-integration-shards-cover: run the CI integration coverage shards sequentially
 test-integration-shards-cover: test-integration-packages-cover test-integration-review-formulas-cover test-integration-bdstore-cover test-integration-rest-smoke-cover test-integration-rest-full-cover

@@ -384,10 +384,9 @@ LINT_GOMEMLIMIT ?= 6GiB
 # replays paths into a tree that may already be gone, and then the nolint and
 # generated-file processors cannot read the source: every suppressed finding
 # leaks and a clean tree lints red. Keep the fallback cache inside the
-# checkout; a caller that wants one shared sets its own. lint-golangci uses
-# lint-with-cache on scratch hosts: immutable versioned seeds, private copies,
-# and result reuse only for audited lint versions with module-relative issue
-# positions.
+# checkout; a caller that wants one shared sets its own. With LINT_CACHE_ROOT set,
+# lint-golangci uses lint-with-cache instead, which reuses results only for
+# audited lint versions with module-relative issue positions.
 GOLANGCI_LINT_CACHE ?= $(CURDIR)/.cache/golangci-lint
 LINT_ENV = GOFLAGS="$(QUALITY_GATE_GOFLAGS)" GOMEMLIMIT=$(LINT_GOMEMLIMIT) GOLANGCI_LINT_CACHE="$(GOLANGCI_LINT_CACHE)"
 QUALITY_GATE_GOFLAGS = $$(go env GOFLAGS | sed -E 's/(^|[[:space:]])-mod=[^[:space:]]+//g') -mod=readonly
@@ -462,9 +461,9 @@ vet: lint
 ## lint-affected, lint-full: aliases of lint, kept for gate formulas (Bazel re-analyzes only packages whose inputs changed)
 lint-affected lint-full: lint
 
-## lint-golangci: golangci-lint outside Bazel, for hosts nogo does not cover (macOS jobs: darwin-only files)
+## lint-golangci: golangci-lint outside Bazel, for hosts nogo does not cover (macOS jobs: darwin-only files); LINT_CACHE_ROOT=<dir> keeps it warm across checkouts
 lint-golangci: $(GOLANGCI_LINT)
-	$(LINT_ENV) python3 "$(LINT_CACHE_RUNNER)" "$(GOLANGCI_LINT)" run $(LINT_FLAGS) ./...
+	$(LINT_ENV) $(if $(LINT_CACHE_ROOT),python3 "$(LINT_CACHE_RUNNER)") $(GOLANGCI_LINT) run $(LINT_FLAGS) ./...
 
 ## vet-go: plain `go vet` outside Bazel, for hosts nogo does not cover (macOS jobs)
 vet-go:

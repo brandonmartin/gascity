@@ -137,7 +137,7 @@ func (s *transcriptService) Append(ctx context.Context, input AppendTranscriptIn
 				Title:       fmt.Sprintf("%s#%d", conversationTitle(ref), sequence),
 				Type:        "task",
 				Description: text,
-				Labels:      append([]string{"gc:extmsg-transcript"}, labels...),
+				Labels:      append([]string{TranscriptLabel}, labels...),
 				Metadata:    fields,
 			}
 		}
@@ -254,7 +254,7 @@ func (s *transcriptService) readEntryLocked(id string) (b beads.Bead, found bool
 		return beads.Bead{}, false, nil
 	case err != nil:
 		return beads.Bead{}, false, fmt.Errorf("read transcript entry %s: %w", id, err)
-	case !hasLabel(b, "gc:extmsg-transcript"):
+	case !hasLabel(b, TranscriptLabel):
 		return beads.Bead{}, false, fmt.Errorf("%w: transcript entry id %s names a bead that is not a transcript entry", ErrInvariantViolation, id)
 	}
 	return b, true, nil
@@ -989,7 +989,7 @@ func (s *transcriptService) findTranscriptByProviderMessageLocked(ref Conversati
 	}
 	var out *ConversationTranscriptRecord
 	for _, item := range items {
-		if !hasLabel(item, "gc:extmsg-transcript") || item.Status == "closed" {
+		if !hasLabel(item, TranscriptLabel) || item.Status == "closed" {
 			continue
 		}
 		record, err := decodeTranscriptBead(item)
@@ -1061,7 +1061,7 @@ func (s *transcriptService) listTranscriptLocked(ref ConversationRef, after int6
 		}
 		bucketRecords := make([]ConversationTranscriptRecord, 0, len(items))
 		for _, item := range items {
-			if !hasLabel(item, "gc:extmsg-transcript") || item.Status == "closed" {
+			if !hasLabel(item, TranscriptLabel) || item.Status == "closed" {
 				continue
 			}
 			record, err := decodeTranscriptBead(item)

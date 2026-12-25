@@ -73,8 +73,6 @@ func (f *fixtureBd) run(_ string, name string, args ...string) ([]byte, error) {
 		// pool-idle-routed-work reads each candidate's dependencies; the
 		// fixture rows have none.
 		return []byte("[]"), nil
-	case "show":
-		return f.show(args[1:])
 	case "update":
 		return nil, f.update(args[1:])
 	}

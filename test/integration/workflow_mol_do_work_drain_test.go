@@ -123,7 +123,7 @@ func newDrainSeat(t *testing.T) *drainSeat {
 		"GC_CITY_RUNTIME_DIR="+filepath.Join(cityDir, ".gc", "runtime"),
 		"GC_SESSION_ID="+seat.ID,
 	)
-	if port, ok := ensureManagedDoltPortForTest(cityDir); ok {
+	if port, ok := ensureManagedDoltPortForTestUntil(cityDir, time.Time{}); ok {
 		env = appendManagedDoltEndpointEnv(env, port)
 	}
 	env = replaceEnv(env, "PATH", prependPath(shimDir, parseEnvList(env)["PATH"]))

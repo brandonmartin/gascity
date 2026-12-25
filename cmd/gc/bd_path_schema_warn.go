@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/gastownhall/gascity/internal/beads/contract"
+	"golang.org/x/mod/semver"
 )
 
 var defaultPATHBdSchemaSkewCheck = pathBdSchemaSkewCheck{
@@ -19,9 +20,10 @@ var defaultPATHBdSchemaSkewCheck = pathBdSchemaSkewCheck{
 }
 
 // warnPATHBdSchemaSkew writes a loud, once-per-process warning when the
-// standalone bd on PATH is not built from the same beads commit this gc
-// binary links. That skew is how a rebuilt gc auto-migrates a city store to
-// a schema PATH bd cannot read.
+// standalone bd on PATH is older than the beads version this gc binary links,
+// or cannot be compared with it. That skew is how a rebuilt gc auto-migrates a
+// city store to a schema PATH bd cannot read. A newer bd of the same major
+// version reads every schema this gc writes, so it is silent.
 //
 // The warning never fails the caller: headless controllers must not wedge
 // on a cosmetic pin skew. A missing or non-Go PATH bd is a different
@@ -63,10 +65,18 @@ func (c *pathBdSchemaSkewCheck) warning() string {
 		return ""
 	}
 	bdPin = strings.TrimSpace(bdPin)
-	if bdPin == "" || bdPin == gcPin {
+	if bdPin == "" || bdPin == gcPin || bdPinCoversGcPin(bdPin, gcPin) {
 		return ""
 	}
 	return formatPATHBdSchemaSkewWarning(bdPath, bdPin, gcPin)
+}
+
+// bdPinCoversGcPin reports whether bdPin is at least gcPin within the same
+// major version. A pin that is not semver covers nothing.
+func bdPinCoversGcPin(bdPin, gcPin string) bool {
+	return semver.IsValid(bdPin) && semver.IsValid(gcPin) &&
+		semver.Major(bdPin) == semver.Major(gcPin) &&
+		semver.Compare(bdPin, gcPin) >= 0
 }
 
 func formatPATHBdSchemaSkewWarning(bdPath, bdPin, gcPin string) string {

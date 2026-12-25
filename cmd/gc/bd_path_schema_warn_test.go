@@ -45,6 +45,33 @@ func TestPATHBdSchemaSkewWarningSilentWhenPinsMatch(t *testing.T) {
 	}
 }
 
+func TestPATHBdSchemaSkewWarningOnlyForAnOlderOrIncomparableBd(t *testing.T) {
+	for _, tc := range []struct {
+		name, bdPin, gcPin string
+		warn               bool
+	}{
+		{"newer patch", "v1.4.2", "v1.4.0", false},
+		{"newer minor", "v1.5.0", "v1.4.0", false},
+		{"release after a pseudo-version", "v1.4.0", "v1.3.5-0.20260805093327-bf97b73749ac", false},
+		{"older minor", "v1.3.4", "v1.4.0", true},
+		{"older patch", "v1.4.0", "v1.4.2", true},
+		{"pseudo-version before the release", "v1.4.0-0.20260805093327-bf97b73749ac", "v1.4.0", true},
+		{"newer major", "v2.0.0", "v1.4.0", true},
+		{"not semver", "bd-pin", "v1.4.0", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := pathBdSchemaSkewCheck{
+				lookPath: func(string) (string, error) { return "/usr/local/bin/bd", nil },
+				gcPin:    func() string { return tc.gcPin },
+				binPin:   func(string) (string, error) { return tc.bdPin, nil },
+			}
+			if got := c.warning(); (got != "") != tc.warn {
+				t.Fatalf("bd %s, gc %s: warning() = %q, want a warning: %v", tc.bdPin, tc.gcPin, got, tc.warn)
+			}
+		})
+	}
+}
+
 func TestPATHBdSchemaSkewWarningSilentWhenBdMissing(t *testing.T) {
 	c := pathBdSchemaSkewCheck{
 		lookPath: func(string) (string, error) { return "", errors.New("not found") },

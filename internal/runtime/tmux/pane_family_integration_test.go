@@ -64,7 +64,8 @@ func TestPublishedProviderFamilyOnRealTmux(t *testing.T) {
 		t.Errorf("NudgeSession = %v, want ErrNudgeSubmitUnconfirmed: a nil here deletes a nudge still in the composer", err)
 	}
 
-	if err := (&tmuxStartOps{tm: tm}).respawnAgent(sessionName, dir, "sleep 300", nil); err != nil {
+	// A relaunch carries its config's env, the provider name included.
+	if err := (&tmuxStartOps{tm: tm}).respawnAgent(sessionName, dir, "sleep 300", map[string]string{"GC_PROVIDER": "my-launcher"}); err != nil {
 		t.Fatalf("respawnAgent: %v", err)
 	}
 	if family, err := tm.GetEnvironment(sessionName, "GC_PROVIDER_FAMILY"); !errors.Is(err, errEnvUnset) {

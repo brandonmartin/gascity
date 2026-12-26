@@ -140,3 +140,11 @@ Shard discovery includes examples and fuzz seeds as well as tests, so
 splitting a sweep cannot drop coverage. Observable JSON logs are separate
 per job. `unit_package_runner_test.py` exercises the real fan-out with a
 fake Go tool; its Bazel target is `//scripts:unit_package_runner_test`.
+
+## Lint gate cleanup
+
+`scripts/lint-gate.sh` protects live build folders with a marker flock when
+available, including across PID namespaces. Creation and sweeping share a
+short root lock so a new marker cannot be swept before it is locked. Bazel
+must not inherit the marker descriptor. Without flock, process checks are
+best effort; a run must never sweep its own folder, even without `ps`.

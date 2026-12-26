@@ -355,6 +355,9 @@ func MergeProviderOverBuiltin(base, city ProviderSpec) ProviderSpec {
 	if city.ProcessNames != nil {
 		result.ProcessNames = city.ProcessNames
 	}
+	if city.SkillVendors != nil {
+		result.SkillVendors = cloneStrings(city.SkillVendors)
+	}
 	if city.NotReadyMarkers != nil {
 		result.NotReadyMarkers = cloneStrings(city.NotReadyMarkers)
 	}
@@ -730,6 +733,7 @@ func specToResolved(name string, spec *ProviderSpec) *ResolvedProvider {
 		rp.ProcessNames = make([]string, len(spec.ProcessNames))
 		copy(rp.ProcessNames, spec.ProcessNames)
 	}
+	rp.SkillVendors = cloneStrings(spec.SkillVendors)
 	rp.NotReadyMarkers = cloneStrings(spec.NotReadyMarkers)
 	if len(spec.Env) > 0 {
 		rp.Env = make(map[string]string, len(spec.Env))
@@ -931,6 +935,7 @@ func resolvedChainToSpec(r ResolvedProvider, leaf ProviderSpec) ProviderSpec {
 	if r.ProcessNames != nil {
 		out.ProcessNames = append([]string(nil), r.ProcessNames...)
 	}
+	out.SkillVendors = cloneStrings(r.SkillVendors)
 	if r.NotReadyMarkers != nil {
 		out.NotReadyMarkers = append([]string(nil), r.NotReadyMarkers...)
 	}

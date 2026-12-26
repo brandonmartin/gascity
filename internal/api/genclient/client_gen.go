@@ -4829,6 +4829,7 @@ type ProviderPatch struct {
 	PromptMode           *string            `json:"PromptMode"`
 	ReadyDelayMs         *int64             `json:"ReadyDelayMs"`
 	Replace              bool               `json:"Replace"`
+	SkillVendors         *[]string          `json:"SkillVendors"`
 }
 
 // ProviderPatchSetInputBody defines model for ProviderPatchSetInputBody.

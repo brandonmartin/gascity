@@ -117,3 +117,13 @@ release ownership. A singleton keeps its assignee on reopened work so its
 stable identity can reclaim it through the assigned-ready query. Never
 invent a pool route from a singleton's qualified name. This applies to both
 durable and ephemeral work.
+
+## Provider skill sinks
+
+`ProviderSpec.SkillVendors` inherits as a presence-aware list: nil falls back
+to the provider family; an explicit empty list disables sinks. Preserve that
+distinction through chain folding, provider patches and pack-cache copies.
+Sink names and vendor validation belong to `materialize.ProviderSinks` (config
+cannot import materialize); startup/reload validates declarations alongside
+skill collisions. Every materialization and doctor path uses that resolver,
+including live sessions whose persisted provider is a wrapper name.

@@ -103,6 +103,7 @@ type nudgeDiagnostic struct {
 	filename      string
 	informational bool
 	recordedAt    time.Time
+	delivered     bool
 }
 
 // Run scans the city's runtime sessions directory for recent unconfirmed-nudge
@@ -155,11 +156,15 @@ func (c *NudgeUnconfirmedCheck) Run(ctx *CheckContext) *CheckResult {
 					r.Message = fmt.Sprintf("cannot read session diagnostic %s: %v", path, readErr)
 					return r
 				}
+				informational := strings.Contains(string(content), noBusyStateIndicatorCause)
 				found = append(found, nudgeDiagnostic{
 					session:       name,
 					filename:      filename,
-					informational: strings.Contains(string(content), noBusyStateIndicatorCause),
+					informational: informational,
 					recordedAt:    info.ModTime(),
+					// An informational diagnostic is no finding, so its
+					// transcript is not needed.
+					delivered: !informational && filename == "startup-nudge-unconfirmed.log" && startupDiagnosticDelivered(path),
 				})
 			} else if !os.IsNotExist(statErr) {
 				r.Status = StatusError
@@ -189,7 +194,7 @@ func (c *NudgeUnconfirmedCheck) Run(ctx *CheckContext) *CheckResult {
 	if c.startupNudgeActivity != nil {
 		observations := make([]StartupNudgeObservation, 0, len(found))
 		for _, d := range found {
-			if d.filename == "startup-nudge-unconfirmed.log" && !d.informational {
+			if d.delivered {
 				observations = append(observations, StartupNudgeObservation{SessionName: d.session, RecordedAt: d.recordedAt})
 			}
 		}
@@ -197,7 +202,7 @@ func (c *NudgeUnconfirmedCheck) Run(ctx *CheckContext) *CheckResult {
 			activity := c.startupNudgeActivity(observations)
 			kept := found[:0]
 			for _, d := range found {
-				if d.filename != "startup-nudge-unconfirmed.log" || d.informational {
+				if !d.delivered {
 					kept = append(kept, d)
 					continue
 				}
@@ -296,6 +301,26 @@ func (c *NudgeUnconfirmedCheck) Run(ctx *CheckContext) *CheckResult {
 	sort.Strings(details)
 	r.Details = details
 	return r
+}
+
+// startupDiagnosticDelivered accepts only the machine-written header, never prompt text.
+// Missing or unreadable markers are conservative: activity cannot prove delivery.
+func startupDiagnosticDelivered(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	header, _, _ := strings.Cut(string(data), "--- startup nudge text ---\n")
+	count := 0
+	for _, line := range strings.Split(header, "\n") {
+		if strings.HasPrefix(line, "delivery: ") {
+			if line != "delivery: delivered" {
+				return false
+			}
+			count++
+		}
+	}
+	return count == 1
 }
 
 // splitLiveDiagnostics keeps the diagnostics of sessions in live and returns

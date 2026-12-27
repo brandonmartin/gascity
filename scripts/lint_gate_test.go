@@ -516,7 +516,7 @@ func TestLintGateLockedRunSurvivesInvisibleProcesses(t *testing.T) {
 	cmd, output := first.startBlocked()
 	alive := first.runDirs()[0]
 	path := toolPath(t, "ps")
-	if err := os.WriteFile(filepath.Join(path, "ps"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+	if err := writeFixtureFile(filepath.Join(path, "ps"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if code, log := second.run("PATH=" + path); code != 0 {
@@ -556,7 +556,7 @@ func TestLintGateWithUnusablePSStopsOnlyItsServer(t *testing.T) {
 	alive := first.runDirs()[0]
 
 	path := toolPath(t, "ps")
-	if err := os.WriteFile(filepath.Join(path, "ps"), []byte("#!/bin/sh\ncase \" $* \" in *\" -ww \"*) exit 1 ;; esac\nexit 0\n"), 0o755); err != nil {
+	if err := writeFixtureFile(filepath.Join(path, "ps"), []byte("#!/bin/sh\ncase \" $* \" in *\" -ww \"*) exit 1 ;; esac\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if code, log := second.run("PATH=" + path); code != 0 {

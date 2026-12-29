@@ -70,7 +70,7 @@ func TestPhantomReplacementSessionKeyRepro(t *testing.T) {
 	// it — the real trigger for cycleAliveSessionForFreshReassign.
 	workBead := beads.Bead{ID: "wb-B", Title: "next witness wisp", Type: "task", Status: "in_progress", Assignee: "witness"}
 
-	reconcileSessionBeadsWithAssignedWork(env, []beads.Bead{session}, []beads.Bead{workBead})
+	reconcileFreshCycleDeferred(env, []beads.Bead{session}, []beads.Bead{workBead})
 
 	if env.sp.IsRunning(sessionName) {
 		t.Fatal("session should have been killed by the fresh-cycle handoff")

@@ -60,7 +60,7 @@ func TestReconcileSessionBeads_AliveFreshModeReassignCyclesConversation(t *testi
 	// wb-A is gone (closed/burned), so the reconciler only sees wb-B.
 	workBead := beads.Bead{ID: "wb-B", Title: "next witness wisp", Type: "task", Status: "in_progress", Assignee: "witness"}
 
-	reconcileSessionBeadsWithAssignedWork(env, []beads.Bead{session}, []beads.Bead{workBead})
+	reconcileFreshCycleDeferred(env, []beads.Bead{session}, []beads.Bead{workBead})
 
 	if env.sp.IsRunning(sessionName) {
 		t.Fatal("session should have been killed by fresh-cycle")
@@ -328,7 +328,7 @@ func TestReconcileSessionBeads_FreshCycleFires_WhenPreviousBeadClosedWithNoTimin
 
 	workBead := beads.Bead{ID: "wb-new", Title: "next witness wisp", Type: "task", Status: "in_progress", Assignee: "witness"}
 
-	reconcileSessionBeadsWithAssignedWork(env, []beads.Bead{session}, []beads.Bead{workBead})
+	reconcileFreshCycleDeferred(env, []beads.Bead{session}, []beads.Bead{workBead})
 
 	if env.sp.IsRunning(sessionName) {
 		t.Fatal("session should have been killed by fresh-cycle — previous bead is closed and no timing signal defers it")
@@ -448,7 +448,7 @@ func TestReconcileSessionBeads_FreshCycleFires_WhenIncarnationPredatesPreviousCl
 
 	workBead := beads.Bead{ID: "wb-new", Title: "next witness wisp", Type: "task", Status: "in_progress", Assignee: "witness"}
 
-	reconcileSessionBeadsWithAssignedWork(env, []beads.Bead{session}, []beads.Bead{workBead})
+	reconcileFreshCycleDeferred(env, []beads.Bead{session}, []beads.Bead{workBead})
 
 	if env.sp.IsRunning(sessionName) {
 		t.Fatal("session should have been killed by fresh-cycle — this incarnation predates the previous bead's close")
@@ -577,7 +577,7 @@ func TestReconcileSessionBeads_FreshCycleFires_WhenSelfClaimMismatchesAnchor(t *
 
 	workBead := beads.Bead{ID: "wb-new", Title: "next witness wisp", Type: "task", Status: "in_progress", Assignee: "witness"}
 
-	reconcileSessionBeadsWithAssignedWork(env, []beads.Bead{session}, []beads.Bead{workBead})
+	reconcileFreshCycleDeferred(env, []beads.Bead{session}, []beads.Bead{workBead})
 
 	if env.sp.IsRunning(sessionName) {
 		t.Fatal("session should have been killed by fresh-cycle — current_claim_bead_id does not match the anchor")
@@ -814,7 +814,7 @@ func TestReconcileSessionBeads_FreshCycleWakesReliablyNextTick(t *testing.T) {
 
 	// Tick 1: the assignee/current-bead divergence fires the fresh-cycle
 	// kill + mint.
-	reconcileSessionBeadsWithAssignedWork(env, []beads.Bead{session}, []beads.Bead{workBead})
+	reconcileFreshCycleDeferred(env, []beads.Bead{session}, []beads.Bead{workBead})
 
 	if env.sp.IsRunning(sessionName) {
 		t.Fatal("session should have been killed by the fresh-cycle handoff")
@@ -905,7 +905,7 @@ func TestReconcileSessionBeads_FreshCycleWaitsForNudgedTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if env.sp.IsRunning(name) || got.Metadata[sessionpkg.CurrentBeadIDKey] != "wb-new" || got.Metadata["continuation_reset_pending"] != "true" || got.Metadata["session_key"] == "conversation-A" {
+	if !env.sp.IsRunning(name) || got.Metadata[sessionpkg.CurrentBeadIDKey] != "wb-new" || got.Metadata["continuation_reset_pending"] == "true" || got.Metadata["session_key"] == "conversation-A" {
 		t.Fatalf("idle turn did not complete its fresh cycle: running=%t metadata=%v", env.sp.IsRunning(name), got.Metadata)
 	}
 }
@@ -967,7 +967,7 @@ func TestReconcileSessionBeads_FreshCycleWaitsForBackgroundWork(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if env.sp.IsRunning(name) || got.Metadata[sessionpkg.CurrentBeadIDKey] != "wb-new" || got.Metadata["continuation_reset_pending"] != "true" || got.Metadata["session_key"] == "conversation-A" {
+			if !env.sp.IsRunning(name) || got.Metadata[sessionpkg.CurrentBeadIDKey] != "wb-new" || got.Metadata["continuation_reset_pending"] == "true" || got.Metadata["session_key"] == "conversation-A" {
 				t.Fatalf("finished background work did not complete its fresh cycle: running=%t metadata=%v", env.sp.IsRunning(name), got.Metadata)
 			}
 		})

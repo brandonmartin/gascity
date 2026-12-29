@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -240,7 +241,11 @@ func (f *fakeScopedBdCLI) run(_, name string, args ...string) ([]byte, error) {
 				all = true
 			}
 		}
-		return f.encode(f.match(false, status, assignee, all))
+		rows := f.match(false, status, assignee, all)
+		if slices.Contains(args, "--include-ephemeral") {
+			rows = append(rows, f.match(true, status, assignee, all)...)
+		}
+		return f.encode(rows)
 	case "query":
 		var status, assignee string
 		if len(args) < 3 {
@@ -299,6 +304,7 @@ func (f *fakeScopedBdCLI) encode(rows []fakeBdRaw) ([]byte, error) {
 			"assignee":   r.assignee,
 			"issue_type": "task",
 			"created_at": "2026-09-01T00:00:00Z",
+			"ephemeral":  r.ephemeral,
 		}
 		if r.deferUntil != "" {
 			m["defer_until"] = r.deferUntil
@@ -390,9 +396,9 @@ func TestLiveWorkAssignmentAssigneeMatches_DropsRawNonOpenRows(t *testing.T) {
 }
 
 // TestLiveWorkAssignmentAssigneeMatches_ReadsTheWispTier guards the TierBoth
-// reach on the real BdStore: a wisp-tier row is absent from `bd list` and found
-// only by the `bd query` leg, which must carry the same status and assignee
-// scope.
+// reach on the real BdStore: a wisp-tier row is absent from a plain `bd list`
+// and found only by one that asks for ephemeral rows, which must carry the same
+// status and assignee scope.
 func TestLiveWorkAssignmentAssigneeMatches_ReadsTheWispTier(t *testing.T) {
 	const id, owner = "gc-wisp1", "worker-a"
 	tests := []struct {
@@ -416,8 +422,8 @@ func TestLiveWorkAssignmentAssigneeMatches_ReadsTheWispTier(t *testing.T) {
 			if got != tt.want {
 				t.Fatalf("liveWorkAssignmentAssigneeMatches = %v, want %v; bd saw %q", got, tt.want, fake.commands())
 			}
-			if !fake.sawLeg("query", "ephemeral=true", "status=open", "assignee="+owner) {
-				t.Fatalf("the wisp leg did not carry status=open and assignee=%s: %q", owner, fake.commands())
+			if !fake.sawLeg("list", "--include-ephemeral", "--status=open", "--assignee="+owner) {
+				t.Fatalf("no wisp-tier read carried --status=open and --assignee=%s: %q", owner, fake.commands())
 			}
 		})
 	}

@@ -3236,9 +3236,6 @@ func (s *BdStore) fetchViaBDList(query ListQuery, includeEphemeral bool) ([]Bead
 		limit = 0
 	}
 	args := []string{"list", "--json"}
-	if includeEphemeral {
-		args = append(args, "--include-ephemeral")
-	}
 	if serverQuery.Label != "" {
 		args = append(args, "--label="+serverQuery.Label)
 	}
@@ -3264,6 +3261,9 @@ func (s *BdStore) fetchViaBDList(query ListQuery, includeEphemeral bool) ([]Bead
 		args = append(args, "--exclude-label="+label)
 	}
 	args = append(args, "--include-infra", "--include-gates")
+	if includeEphemeral {
+		args = append(args, "--include-ephemeral")
+	}
 	if bdListShouldIncludeTemplates(query) {
 		args = append(args, "--include-templates")
 	}

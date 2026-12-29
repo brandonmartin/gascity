@@ -26,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"sort"
 	"strings"
 	"sync"
 
@@ -149,6 +150,11 @@ type seatWorkList struct {
 func (sw *SeatWork) load() {
 	sw.legs.each(func(s beads.Store) { sw.read = append(sw.read, seatWorkLeg{store: s}) })
 	var lists []seatWorkList
+	var ids []string
+	for id := range sw.ids {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
 	for i := range sw.read {
 		sw.read[i].byAssignee = make(map[string][]beads.Bead)
 		sw.read[i].errs = make(map[string]error)
@@ -157,11 +163,11 @@ func (sw *SeatWork) load() {
 				lists = append(lists, seatWorkList{leg: i, q: censusQuery(status, sw.legs.isWork(sw.read[i].store))})
 				continue
 			}
-			if status == "in_progress" && len(sw.ids) > 0 {
-				lists = append(lists, seatWorkList{leg: i, q: beads.ListQuery{Status: status, TierMode: beads.TierBoth, Live: true}})
+			if status == "in_progress" && len(ids) > 0 {
+				lists = append(lists, seatWorkList{leg: i, q: beads.ListQuery{Assignees: ids, Status: status, TierMode: beads.TierBoth, Live: true}})
 				continue
 			}
-			for id := range sw.ids {
+			for _, id := range ids {
 				lists = append(lists, seatWorkList{leg: i, q: beads.ListQuery{Assignee: id, Status: status, TierMode: beads.TierBoth, Live: true}})
 			}
 		}
@@ -187,9 +193,6 @@ func (sw *SeatWork) load() {
 			continue
 		}
 		for _, b := range rows[i] {
-			if l.q.Status == "in_progress" && sw.ids != nil && !sw.ids[b.Assignee] {
-				continue
-			}
 			if assignee := strings.TrimSpace(b.Assignee); assignee != "" {
 				leg.byAssignee[assignee] = append(leg.byAssignee[assignee], b)
 			}

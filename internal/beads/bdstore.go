@@ -3071,7 +3071,9 @@ func (s *BdStore) listViaBDList(query ListQuery, includeEphemeral bool) ([]Bead,
 	// --assignee cannot say) keeps the scan.
 	//
 	// TierWisps keeps its single scan and filters multiple assignees locally.
-	if query.TierMode != TierWisps && len(query.Assignees) >= 2 {
+	// In-progress rows are few per store, so one filtered scan is cheaper than
+	// per-assignee subprocesses; the much larger open set still fans out.
+	if query.Status != "in_progress" && query.TierMode != TierWisps && len(query.Assignees) >= 2 {
 		if assignees := nativeListFanOutAssignees(query); assignees != nil {
 			return s.listViaBDListFannedOutByAssignee(query, assignees, includeEphemeral)
 		}

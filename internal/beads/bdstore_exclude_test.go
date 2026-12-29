@@ -94,9 +94,8 @@ func TestBdStoreListPassesExclusionsToBd(t *testing.T) {
 	if strings.Contains(lists[0], "--skip-labels") {
 		t.Errorf("bd list = %q, want no --skip-labels", lists[0])
 	}
-	queries := r.commands("query")
-	if len(queries) != 1 || !strings.Contains(queries[0], "type!=message") {
-		t.Errorf("bd query calls = %q, want one with type!=message", queries)
+	if queries := r.commands("query"); len(queries) != 0 || !strings.Contains(lists[0], " --include-ephemeral ") {
+		t.Errorf("bd list = %q, bd query = %q, want both tiers from the one list", lists[0], queries)
 	}
 	counts := r.commands("count")
 	if len(counts) != 1 {
@@ -108,6 +107,20 @@ func TestBdStoreListPassesExclusionsToBd(t *testing.T) {
 		if !strings.Contains(counts[0], want) {
 			t.Errorf("bd count = %q, want%q", counts[0], want)
 		}
+	}
+}
+
+func TestBdStoreListPassesExclusionsToTheFallbackPair(t *testing.T) {
+	r := &bdExcludeRunner{count: onlyUnassignedCount}
+	if _, err := legacyListStore(r.run).List(censusQuery()); err != nil {
+		t.Fatal(err)
+	}
+	lists, queries := r.commands("list"), r.commands("query")
+	if len(lists) != 1 || !strings.Contains(lists[0], " --exclude-type=message ") || !strings.Contains(lists[0], " --exclude-label=chat ") {
+		t.Errorf("bd list calls = %q, want one with both exclusions", lists)
+	}
+	if len(queries) != 1 || !strings.Contains(queries[0], "type!=message") {
+		t.Errorf("bd query calls = %q, want one with type!=message", queries)
 	}
 }
 
@@ -127,8 +140,10 @@ func TestBdStoreListReadsAssignedRowsOfAnExcludedLabel(t *testing.T) {
 			assigned = append(assigned, cmd)
 		}
 	}
-	if len(assigned) != 1 || !strings.Contains(assigned[0], " --label=chat ") || strings.Contains(assigned[0], "--exclude-label") {
-		t.Fatalf("assigned reads = %q, want one by label and assignee without --exclude-label", assigned)
+	// The one list drops an assigned ephemeral row of the label too, so its own
+	// read must cover that tier.
+	if len(assigned) != 1 || !strings.Contains(assigned[0], " --label=chat ") || !strings.Contains(assigned[0], " --include-ephemeral ") || strings.Contains(assigned[0], "--exclude-label") {
+		t.Fatalf("assigned reads = %q, want one by label and assignee over both tiers without --exclude-label", assigned)
 	}
 }
 

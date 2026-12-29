@@ -273,6 +273,11 @@ reads first. Keep every gate before the kill or the stamp:
 
 A failed anchor read is "could not tell", and the cycle proceeds, since Q1
 already ruled out a claim a kill could cost. Do not turn that into a skip.
+After a successful cycle, the legacy reconciler re-probes the runtime and
+admits the session to the normal same-pass start gates only when it is
+confirmed absent. An error, a running runtime, or a zombie defers the start.
+Keep the reset commit timestamp in the candidate snapshot so wake-budget
+fairness ranks the cycled seat by that reset.
 
 ## Worker sites
 

@@ -13224,8 +13224,8 @@ func TestReconcileSessionBeads_MaxSessionAgeFailsClosedOnStoreError(t *testing.T
 	}
 }
 
-func TestSessionHasAwakeAssignedWorkUsesCachedInProgressWispProbe(t *testing.T) {
-	backing := &demandListCountingStore{Store: beads.NewMemStore()}
+func TestSessionHasAwakeAssignedWorkUsesLiveInProgressWispProbe(t *testing.T) {
+	backing := &claimListStore{Store: beads.NewMemStore()}
 	work, err := backing.Create(beads.Bead{
 		Title:     "active wisp work",
 		Type:      "task",
@@ -13244,6 +13244,7 @@ func TestSessionHasAwakeAssignedWorkUsesCachedInProgressWispProbe(t *testing.T) 
 		t.Fatalf("PrimeActive: %v", err)
 	}
 
+	backing.resetQueries()
 	has, err := sessionHasAwakeAssignedWorkInStoreByIdentifiers(cache, []string{"worker-session"})
 	if err != nil {
 		t.Fatalf("sessionHasAwakeAssignedWorkInStoreByIdentifiers: %v", err)
@@ -13251,8 +13252,8 @@ func TestSessionHasAwakeAssignedWorkUsesCachedInProgressWispProbe(t *testing.T) 
 	if !has {
 		t.Fatalf("sessionHasAwakeAssignedWorkInStoreByIdentifiers = false, want true for %s", work.ID)
 	}
-	if backing.liveInProgressWispLists != 0 {
-		t.Fatalf("live wisp in_progress list calls = %d, want cached wisp probe", backing.liveInProgressWispLists)
+	if queries := backing.inProgressQueries(); len(queries) != 1 || !queries[0].Live || queries[0].TierMode != beads.TierBoth {
+		t.Fatalf("in-progress queries = %+v, want one live both-tier list", queries)
 	}
 }
 

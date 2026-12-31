@@ -5038,6 +5038,7 @@ func reconcileSessionBeadsTracedWithNamedDemand(
 				tp:         target.tp,
 				order:      len(startCandidates),
 				configured: configuredNames[name],
+				hasWork:    decision.HasAssignedWork,
 			})
 		}
 

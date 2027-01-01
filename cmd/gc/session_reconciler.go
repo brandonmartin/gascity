@@ -1231,6 +1231,22 @@ func drainAckStopPendingProcessNames(cfg *config.City, info sessionpkg.Info) []s
 	return processHints(cfg, agent)
 }
 
+// drainCloseConcurrency bounds the independent stopped-session finalizations.
+const drainCloseConcurrency = 4
+
+// serialDrainClearOps protects implementations of drainOps that do not support
+// concurrent marker cleanup. The other operations remain on the serial path.
+type serialDrainClearOps struct {
+	drainOps
+	mu sync.Mutex
+}
+
+func (o *serialDrainClearOps) clearDrain(name string) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.drainOps.clearDrain(name)
+}
+
 func finalizeDrainAckStopPendingSessions(
 	cityPath string,
 	cfg *config.City,
@@ -1253,7 +1269,10 @@ func finalizeDrainAckStopPendingSessions(
 	if store == nil || sp == nil || len(infos) == 0 {
 		return 0
 	}
-	finalized := 0
+	// Async stop callbacks may also report errors after this pass returns.
+	// Share the same writer lock with them and with the finalizers.
+	stderr = lockedStderr(stderr)
+	var pending []sessionpkg.Info
 	for _, info := range infos {
 		if !isDrainAckStopPendingInfo(info) {
 			continue
@@ -1301,15 +1320,36 @@ func finalizeDrainAckStopPendingSessions(
 		// Pool-managed stop-pending beads close here instead of staying open as
 		// state=drained: open pool session beads occupy slots in the next demand
 		// calculation, while closed beads remain only as lifecycle history.
-		finalizeDrainAckStoppedSession(
-			cityPath, cfg, store, sw, info,
-			normalizedSessionTemplateInfo(info, cfg),
-			isPoolManagedSessionInfo(info),
-			dops, dt, clk, rec, stderr,
-		)
-		finalized++
+		pending = append(pending, info)
 	}
-	return finalized
+	if len(pending) == 0 {
+		return 0
+	}
+	if dops != nil {
+		dops = &serialDrainClearOps{drainOps: dops}
+	}
+	jobs := make(chan sessionpkg.Info, len(pending))
+	for _, info := range pending {
+		jobs <- info
+	}
+	close(jobs)
+	var wg sync.WaitGroup
+	for range min(drainCloseConcurrency, len(pending)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for info := range jobs {
+				finalizeDrainAckStoppedSession(
+					cityPath, cfg, store, sw, info,
+					normalizedSessionTemplateInfo(info, cfg),
+					isPoolManagedSessionInfo(info),
+					dops, dt, clk, rec, stderr,
+				)
+			}
+		}()
+	}
+	wg.Wait()
+	return len(pending)
 }
 
 // buildDepsMap extracts template dependency edges from config for topo ordering.
